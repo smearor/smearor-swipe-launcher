@@ -4313,6 +4313,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "skrifa",
+ "smearor-commons-color",
  "thiserror 2.0.20",
 ]
 
@@ -5119,6 +5120,7 @@ dependencies = [
  "ahash",
  "bytemuck",
  "nerd-fonts-rs",
+ "smearor-commons-color",
  "thiserror 2.0.20",
  "tracing",
 ]
@@ -6867,6 +6869,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "smearor-commons-color"
+version = "0.1.0"
+source = "git+https://github.com/smearor/smearor-commons.git#b23bdcabdd76770d5679ca4b43992ab3f061f5ee"
+dependencies = [
+ "cairo-rs",
+ "gtk4",
+ "serde",
+ "thiserror 2.0.20",
+]
+
+[[package]]
 name = "smearor-doa-model"
 version = "0.1.0"
 dependencies = [
@@ -7566,6 +7579,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "smearor-commons-color",
  "smearor-render-utils",
  "smearor-wrot-rotation",
  "stabby",
@@ -7623,6 +7637,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "smearor-commons-color",
  "smearor-model-mcp",
  "smearor-model-widget",
  "smearor-personalization-model",

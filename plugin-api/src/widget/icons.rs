@@ -1,7 +1,6 @@
 use crate::widget::Color;
 use serde::Deserialize;
 use serde::Serialize;
-use std::str::FromStr;
 use typed_builder::TypedBuilder;
 
 /// Default icon size in pixels for GTK widgets.
@@ -35,7 +34,6 @@ pub struct WidgetIcon {
 
     /// Optional icon color, parsed from a hex string (e.g. "#ff6600", "#f60", "#ff660080").
     /// Acts as a fallback when no semantic color is provided by the widget.
-    #[serde(deserialize_with = "deserialize_hex_color", serialize_with = "serialize_hex_color", default)]
     #[builder(default, setter(into, strip_option))]
     pub icon_color: Option<Color>,
 }
@@ -69,6 +67,43 @@ impl WidgetIcon {
     /// Returns the configured icon color, if set.
     pub fn icon_color(&self) -> Option<Color> {
         self.icon_color
+    }
+}
+
+#[cfg(test)]
+mod serde_tests {
+    use super::*;
+
+    #[test]
+    fn icon_color_parses_from_toml_hex() {
+        #[derive(Deserialize)]
+        struct Wrapper {
+            #[serde(flatten)]
+            icon: WidgetIcon,
+        }
+        let wrapper: Wrapper = toml::from_str(r##"icon_color = "#ff6600""##).unwrap();
+        assert_eq!(wrapper.icon.icon_color, Some(Color::new(1.0, 102.0 / 255.0, 0.0)));
+    }
+
+    #[test]
+    fn icon_color_absent_defaults_to_none() {
+        #[derive(Deserialize)]
+        struct Wrapper {
+            #[serde(flatten)]
+            icon: WidgetIcon,
+        }
+        let wrapper: Wrapper = toml::from_str(r#"icon_size = 48"#).unwrap();
+        assert_eq!(wrapper.icon.icon_color, None);
+    }
+
+    #[test]
+    fn icon_color_serializes_as_hex_string() {
+        let icon = WidgetIcon {
+            icon_color: Some(Color::new(1.0, 0.0, 0.0)),
+            ..Default::default()
+        };
+        let json = serde_json::to_string(&icon).unwrap();
+        assert!(json.contains("\"#FF0000\""), "expected hex string in {json}");
     }
 }
 
@@ -117,31 +152,5 @@ mod scale_tests {
         assert_eq!(icon.icon_size_scaled(1.5), 26);
         // 17 * 0.75 = 12.75 → rounds to 13
         assert_eq!(icon.icon_size_scaled(0.75), 13);
-    }
-}
-
-/// Deserializes an optional hex color string into `Option<Color>`.
-///
-/// Accepts a TOML string value like `"#ff6600"` and parses it via `Color::from_str()`.
-/// If parsing fails, serde returns an error with the TOML location.
-pub(crate) fn deserialize_hex_color<'de, D>(deserializer: D) -> Result<Option<Color>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    let s: Option<String> = Option::deserialize(deserializer)?;
-    match s {
-        Some(s) => Color::from_str(&s).map(Some).map_err(serde::de::Error::custom),
-        None => Ok(None),
-    }
-}
-
-/// Serializes `Option<Color>` back into a hex string for round-trip consistency.
-pub(crate) fn serialize_hex_color<S>(color: &Option<Color>, serializer: S) -> Result<S::Ok, S::Error>
-where
-    S: serde::Serializer,
-{
-    match color {
-        Some(c) => serializer.serialize_str(&c.to_hex_string()),
-        None => serializer.serialize_none(),
     }
 }

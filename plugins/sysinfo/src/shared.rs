@@ -13,26 +13,24 @@ use gtk4::Overlay;
 use gtk4::Widget;
 use gtk4::prelude::BoxExt;
 use gtk4::prelude::WidgetExt;
+use smearor_commons_color::Color;
 use smearor_swipe_launcher_plugin_api::resolve_gtk_nerd_icon;
 use smearor_swipe_launcher_plugin_api::sanitize_scale;
 
-/// RGB color with components in the range [0.0, 1.0].
-pub struct Color(pub f64, pub f64, pub f64);
-
 /// Malachite (green).
-pub const COLOR_MALACHITE: Color = Color(0.016, 0.906, 0.384);
+pub const COLOR_MALACHITE: Color<f64> = Color::<f64>::new(0.016, 0.906, 0.384);
 
 /// Selective yellow (amber).
-pub const COLOR_SELECTIVE_YELLOW: Color = Color(0.961, 0.718, 0.0);
+pub const COLOR_SELECTIVE_YELLOW: Color<f64> = Color::<f64>::new(0.961, 0.718, 0.0);
 
 /// Celestial blue.
-pub const COLOR_CELESTIAL_BLUE: Color = Color(0.0, 0.631, 0.894);
+pub const COLOR_CELESTIAL_BLUE: Color<f64> = Color::<f64>::new(0.0, 0.631, 0.894);
 
 /// Mexican pink.
-pub const COLOR_MEXICAN_PINK: Color = Color(0.863, 0.0, 0.451);
+pub const COLOR_MEXICAN_PINK: Color<f64> = Color::<f64>::new(0.863, 0.0, 0.451);
 
 /// Chartreuse (lime green).
-pub const COLOR_CHARTREUSE: Color = Color(0.537, 0.988, 0.0);
+pub const COLOR_CHARTREUSE: Color<f64> = Color::<f64>::new(0.537, 0.988, 0.0);
 
 /// Container for the UI elements of a percentage-based widget.
 pub struct PercentageWidgetContainer {
@@ -182,7 +180,7 @@ pub fn value_class(value: f32, warning: f32, critical: f32) -> &'static str {
 }
 
 /// Selects the color for a gauge based on value and thresholds.
-pub fn gauge_color(value: f32, warning: f32, critical: f32) -> Color {
+pub fn gauge_color(value: f32, warning: f32, critical: f32) -> Color<f64> {
     if value >= critical {
         COLOR_MEXICAN_PINK
     } else if value >= warning {
@@ -237,7 +235,7 @@ pub fn build_gauge_container(size: i32, css_class: &str, spacing: i32) -> GaugeC
 ///
 /// The gauge is drawn as a full ring with a thicker stroke so it can surround
 /// the widget's icon and text.
-pub fn draw_gauge(context: &gtk4::cairo::Context, width: i32, height: i32, value: f32, color: Color) {
+pub fn draw_gauge(context: &gtk4::cairo::Context, width: i32, height: i32, value: f32, color: Color<f64>) {
     let clamped_value = value.clamp(0.0, 100.0) / 100.0;
     let center_x = width as f64 / 2.0;
     let center_y = height as f64 / 2.0;
@@ -252,7 +250,7 @@ pub fn draw_gauge(context: &gtk4::cairo::Context, width: i32, height: i32, value
     let _ = context.arc(center_x, center_y, radius, 0.0, 2.0 * std::f64::consts::PI);
     let _ = context.stroke();
 
-    context.set_source_rgb(color.0, color.1, color.2);
+    color.apply(context);
     let _ = context.arc(center_x, center_y, radius, start_angle, end_angle);
     let _ = context.stroke();
 }
@@ -264,8 +262,8 @@ pub fn draw_network_gauge(
     height: i32,
     download_value: f32,
     upload_value: f32,
-    download_color: Color,
-    upload_color: Color,
+    download_color: Color<f64>,
+    upload_color: Color<f64>,
 ) {
     let clamped_download = download_value.clamp(0.0, 100.0) / 100.0;
     let clamped_upload = upload_value.clamp(0.0, 100.0) / 100.0;
@@ -282,12 +280,12 @@ pub fn draw_network_gauge(
     let _ = context.arc(center_x, center_y, radius, 1.5 * std::f64::consts::PI, 2.5 * std::f64::consts::PI);
     let _ = context.stroke();
 
-    context.set_source_rgb(download_color.0, download_color.1, download_color.2);
+    download_color.apply(context);
     let download_end = 0.5 * std::f64::consts::PI + clamped_download as f64 * std::f64::consts::PI;
     let _ = context.arc(center_x, center_y, radius, 0.5 * std::f64::consts::PI, download_end);
     let _ = context.stroke();
 
-    context.set_source_rgb(upload_color.0, upload_color.1, upload_color.2);
+    upload_color.apply(context);
     let upload_end = 1.5 * std::f64::consts::PI + clamped_upload as f64 * std::f64::consts::PI;
     let _ = context.arc(center_x, center_y, radius, 1.5 * std::f64::consts::PI, upload_end);
     let _ = context.stroke();
@@ -327,7 +325,7 @@ pub fn draw_temperature_gauge(context: &gtk4::cairo::Context, width: i32, height
     let _ = context.stroke();
 
     let end_angle = start_angle + current_ratio * 2.0 * std::f64::consts::PI;
-    context.set_source_rgb(color.0, color.1, color.2);
+    color.apply(context);
     let _ = context.arc(center_x, center_y, radius, start_angle, end_angle);
     let _ = context.stroke();
 
@@ -341,7 +339,7 @@ pub fn draw_temperature_gauge(context: &gtk4::cairo::Context, width: i32, height
     }
 
     let critical_angle = start_angle + 2.0 * std::f64::consts::PI;
-    context.set_source_rgb(COLOR_MEXICAN_PINK.0, COLOR_MEXICAN_PINK.1, COLOR_MEXICAN_PINK.2);
+    COLOR_MEXICAN_PINK.apply(context);
     context.set_line_width(line_width + 4.0);
     let _ = context.arc(center_x, center_y, radius, critical_angle - 0.04, critical_angle);
     let _ = context.stroke();

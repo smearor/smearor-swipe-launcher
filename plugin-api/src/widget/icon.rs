@@ -1,29 +1,38 @@
+use std::fmt::Display;
+use std::fmt::Formatter;
+use std::ops::Deref;
+use std::str::FromStr;
+
+use serde::Deserialize;
+use serde::Serialize;
+use smearor_commons_color::ParseColorError;
+
 /// RGBA color with components in the range [0.0, 1.0].
 ///
-/// Used by `WidgetIconRendering` implementations to provide semantic
-/// coloring for widget icons (e.g. green = safe, red = dangerous).
-/// Also used by `WidgetIcon::icon_color` for user-configured icon colors.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Color {
-    /// Red component [0.0, 1.0].
-    pub r: f64,
-    /// Green component [0.0, 1.0].
-    pub g: f64,
-    /// Blue component [0.0, 1.0].
-    pub b: f64,
-    /// Alpha component [0.0, 1.0], defaults to 1.0 (opaque).
-    pub a: f64,
-}
+/// Thin newtype wrapper around [`smearor_commons_color::Color<f64>`] adding
+/// the semantic constants and CSS class names used by `WidgetIconRendering`
+/// implementations (e.g. green = safe, red = dangerous) and by
+/// `WidgetIcon::icon_color` for user-configured icon colors.
+///
+/// Parsing (`FromStr`) accepts `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`
+/// (with or without the leading `#`); `Display` formats as `#RRGGBB` when
+/// opaque and `#RRGGBBAA` otherwise. Serde uses the same hex string format.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct Color(pub smearor_commons_color::Color<f64>);
+
+/// Error returned when parsing a hex color string fails.
+pub type ColorParseError = ParseColorError;
 
 impl Color {
     /// Creates a new opaque color from RGB components (alpha = 1.0).
     pub const fn new(r: f64, g: f64, b: f64) -> Self {
-        Self { r, g, b, a: 1.0 }
+        Self(smearor_commons_color::Color::<f64>::new(r, g, b))
     }
 
     /// Creates a new color from RGBA components.
     pub const fn new_rgba(r: f64, g: f64, b: f64, a: f64) -> Self {
-        Self { r, g, b, a }
+        Self(smearor_commons_color::Color::<f64>::new_rgba(r, g, b, a))
     }
 
     /// Black.
@@ -90,21 +99,53 @@ impl Color {
 
     /// Converts to RGBA bytes `[r, g, b, a]` for pixel-buffer rendering.
     pub fn to_rgba(&self) -> [u8; 4] {
-        [
-            (self.r.clamp(0.0, 1.0) * 255.0).round() as u8,
-            (self.g.clamp(0.0, 1.0) * 255.0).round() as u8,
-            (self.b.clamp(0.0, 1.0) * 255.0).round() as u8,
-            (self.a.clamp(0.0, 1.0) * 255.0).round() as u8,
-        ]
+        smearor_commons_color::Color::<u8>::from(self.0.clamp()).into()
     }
+}
 
-    /// Converts to a canonical hex string representation `#rrggbbaa`.
-    pub fn to_hex_string(&self) -> String {
-        let r = (self.r.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let g = (self.g.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let b = (self.b.clamp(0.0, 1.0) * 255.0).round() as u8;
-        let a = (self.a.clamp(0.0, 1.0) * 255.0).round() as u8;
-        format!("#{:02x}{:02x}{:02x}{:02x}", r, g, b, a)
+impl Deref for Color {
+    type Target = smearor_commons_color::Color<f64>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Display for Color {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl FromStr for Color {
+    type Err = ParseColorError;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(Self)
+    }
+}
+
+impl From<smearor_commons_color::Color<f64>> for Color {
+    fn from(c: smearor_commons_color::Color<f64>) -> Self {
+        Self(c)
+    }
+}
+
+impl From<Color> for smearor_commons_color::Color<f64> {
+    fn from(c: Color) -> Self {
+        c.0
+    }
+}
+
+impl From<Color> for pixel_drawing::Color<f64> {
+    fn from(c: Color) -> Self {
+        Self::new_rgba(c.r, c.g, c.b, c.a)
+    }
+}
+
+impl From<pixel_drawing::Color<f64>> for Color {
+    fn from(c: pixel_drawing::Color<f64>) -> Self {
+        Self::new_rgba(c.r, c.g, c.b, c.a)
     }
 }
 
@@ -125,47 +166,6 @@ pub trait WidgetIconRendering {
     }
 }
 
-/// Error returned when parsing a hex color string fails.
-#[derive(Debug, thiserror::Error)]
-pub enum ColorParseError {
-    /// The input does not match any supported format (`#rgb`, `#rrggbb`, `#rrggbbaa`).
-    #[error("invalid hex color: expected #rgb, #rrggbb, or #rrggbbaa, got '{0}'")]
-    InvalidFormat(String),
-    /// The input contains non-hexadecimal characters.
-    #[error("invalid hex digit in color '{0}'")]
-    InvalidHexDigit(String),
-}
-
-impl std::str::FromStr for Color {
-    type Err = ColorParseError;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let s = s.strip_prefix('#').unwrap_or(s);
-        match s.len() {
-            3 => {
-                let r = u8::from_str_radix(&s[0..1], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let g = u8::from_str_radix(&s[1..2], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let b = u8::from_str_radix(&s[2..3], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                Ok(Self::new_rgba((r as f64) * 17.0 / 255.0, (g as f64) * 17.0 / 255.0, (b as f64) * 17.0 / 255.0, 1.0))
-            }
-            6 => {
-                let r = u8::from_str_radix(&s[0..2], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let g = u8::from_str_radix(&s[2..4], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let b = u8::from_str_radix(&s[4..6], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                Ok(Self::new_rgba(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0, 1.0))
-            }
-            8 => {
-                let r = u8::from_str_radix(&s[0..2], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let g = u8::from_str_radix(&s[2..4], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let b = u8::from_str_radix(&s[4..6], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                let a = u8::from_str_radix(&s[6..8], 16).map_err(|_| ColorParseError::InvalidHexDigit(s.to_string()))?;
-                Ok(Self::new_rgba(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0, a as f64 / 255.0))
-            }
-            _ => Err(ColorParseError::InvalidFormat(format!("#{}", s))),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -174,6 +174,12 @@ mod tests {
     fn parse_rgb_short() {
         let color = "#f60".parse::<Color>().unwrap();
         assert_eq!(color, Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn parse_rgba_short() {
+        let color = "#f608".parse::<Color>().unwrap();
+        assert_eq!(color, Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 0x88 as f64 / 255.0));
     }
 
     #[test]
@@ -208,9 +214,22 @@ mod tests {
     }
 
     #[test]
-    fn to_hex_string_roundtrip() {
+    fn display_opaque() {
+        let color = Color::new(1.0, 102.0 / 255.0, 0.0);
+        assert_eq!(color.to_string(), "#FF6600");
+    }
+
+    #[test]
+    fn display_with_alpha() {
         let color = Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 128.0 / 255.0);
-        assert_eq!(color.to_hex_string(), "#ff660080");
+        assert_eq!(color.to_string(), "#FF660080");
+    }
+
+    #[test]
+    fn display_parse_roundtrip() {
+        let color = Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 128.0 / 255.0);
+        let parsed: Color = color.to_string().parse().unwrap();
+        assert_eq!(parsed, color);
     }
 
     #[test]
@@ -226,16 +245,13 @@ mod tests {
         assert_eq!(Color::RED.a, 1.0);
         assert_eq!(Color::BLACK.a, 1.0);
     }
-}
 
-impl From<Color> for pixel_drawing::Color<f64> {
-    fn from(c: Color) -> Self {
-        Self::new_rgba(c.r, c.g, c.b, c.a)
-    }
-}
-
-impl From<pixel_drawing::Color<f64>> for Color {
-    fn from(c: pixel_drawing::Color<f64>) -> Self {
-        Self::new_rgba(c.r, c.g, c.b, c.a)
+    #[test]
+    fn serde_hex_roundtrip() {
+        let color = Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 128.0 / 255.0);
+        let json = serde_json::to_string(&color).unwrap();
+        assert_eq!(json, "\"#FF660080\"");
+        let parsed: Color = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed, color);
     }
 }
