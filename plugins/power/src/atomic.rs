@@ -10,7 +10,7 @@ use smearor_power_model::PowerStatusMessage;
 use smearor_power_model::TOPIC_STATUS;
 use smearor_power_model::power_action_icon;
 use smearor_power_model::power_action_icon_unicode;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
 use smearor_swipe_launcher_plugin_api::FfiEnvelopePayload;
@@ -164,7 +164,7 @@ impl PowerAtomicWidget {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
         let action = self.view.to_power_action();
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -186,14 +186,13 @@ impl PowerAtomicWidget {
         let status = self.latest_status.borrow();
         let action = self.view.to_power_action();
         let Some(status) = status.as_ref() else {
-            let icon_char =
-                resolve_icon_codepoint(power_action_icon(&action)).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
+            let icon_char = resolve_codepoint(power_action_icon(&action)).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
             return AtomicGraphicData::new(icon_char, self.view.label().localized_label(Locale::default()), "Loading...".to_string());
         };
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.main_text_color = self.config.text_colors.main_text_color().map(|c| c.to_rgba());
         data.info_text_color = self.config.text_colors.info_text_color().map(|c| c.to_rgba());

@@ -20,7 +20,7 @@ use smearor_model_mcp::RegisterToolMessage;
 use smearor_model_mcp::TOPIC_MCP_INVOKE_TOOL;
 use smearor_model_mcp::ToolAnnotations;
 use smearor_model_widget::WidgetUpdateMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AcceptTopic;
 use smearor_swipe_launcher_plugin_api::AtomicAction;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
@@ -93,7 +93,7 @@ impl WorkspaceAtomicView {
 
     /// Returns the default icon codepoint for this view.
     pub fn default_icon_char(&self) -> char {
-        resolve_icon_codepoint(self.default_icon_name()).unwrap_or('\u{f1d8}')
+        resolve_codepoint(self.default_icon_name()).unwrap_or('\u{f1d8}')
     }
 }
 
@@ -156,7 +156,7 @@ impl WorkspaceAtomicWidget {
     /// Resolve the icon for a given workspace ID.
     fn resolve_workspace_icon(&self, workspace_id: i32) -> char {
         if let Some(ref icon) = self.config.icon {
-            return resolve_icon_codepoint(icon).unwrap_or(self.view.default_icon_char());
+            return resolve_codepoint(icon).unwrap_or(self.view.default_icon_char());
         }
         let key = workspace_id.to_string();
         let icon_name = self
@@ -166,7 +166,7 @@ impl WorkspaceAtomicWidget {
             .or_else(|| self.config.default_icon.as_ref())
             .map(|s| s.as_str())
             .unwrap_or_else(|| self.view.default_icon_name());
-        resolve_icon_codepoint(icon_name).unwrap_or(self.view.default_icon_char())
+        resolve_codepoint(icon_name).unwrap_or(self.view.default_icon_char())
     }
 
     /// Switch to the next workspace.
@@ -251,7 +251,7 @@ impl WorkspaceAtomicWidget {
                     .config
                     .icon
                     .as_deref()
-                    .map(|s| resolve_icon_codepoint(s).unwrap_or(self.view.default_icon_char()))
+                    .map(|s| resolve_codepoint(s).unwrap_or(self.view.default_icon_char()))
                     .unwrap_or(self.view.default_icon_char());
                 (icon, "".to_string(), "".to_string())
             }

@@ -4,7 +4,6 @@ use smearor_render_utils::draw_image_centered;
 use smearor_render_utils::draw_label_text;
 use smearor_render_utils::draw_nerd_font_icon;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
 use std::path::Path;
@@ -23,7 +22,7 @@ impl GraphicRenderer for AppLauncherWidget {
         let icon_color = self.config.icon_config.icon_color().map(|c| c.to_rgba());
 
         let icon_drawn = if self.icon_name.starts_with("nf-") {
-            draw_nerd_font_icon(&mut pixels, width, height, &self.icon_name, is_active, resolve_icon_codepoint, icon_color);
+            draw_nerd_font_icon(&mut pixels, width, height, &self.icon_name, is_active, icon_color);
             true
         } else {
             let icon_size = (width.min(height) as f32 * 0.6) as u32;
@@ -37,7 +36,7 @@ impl GraphicRenderer for AppLauncherWidget {
         };
 
         if !icon_drawn {
-            draw_nerd_font_icon(&mut pixels, width, height, "nf-md-apps", is_active, resolve_icon_codepoint, None);
+            draw_nerd_font_icon(&mut pixels, width, height, "nf-md-apps", is_active, None);
         }
 
         if !self.config.icon_config.icon_only() {

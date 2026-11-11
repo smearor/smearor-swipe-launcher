@@ -4,7 +4,6 @@ use smearor_render_utils::draw_label_text;
 use smearor_render_utils::draw_nerd_font_icon;
 use smearor_render_utils::draw_progress_bar;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
 use tracing::debug;
@@ -31,7 +30,7 @@ impl GraphicRenderer for WorkspaceSwitcherWidget {
         };
 
         let icon_color = self.config.icon_config.icon_color().map(|c| c.to_rgba());
-        draw_nerd_font_icon(&mut pixels, width, height, &icon_class, is_active, resolve_icon_codepoint, icon_color);
+        draw_nerd_font_icon(&mut pixels, width, height, &icon_class, is_active, icon_color);
 
         if !self.config.icon_config.icon_only() {
             let ws_list = self.workspaces.borrow();

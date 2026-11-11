@@ -51,7 +51,10 @@ impl AppLauncherService {
         let app_launcher_config: AppLauncherServiceConfig = serde_json::from_value(config.config.clone())
             .map_err(|e| PluginConstructionErrorWrapper::new(PluginConstructionError::FailedToParseWidgetConfig, e.to_string().into()))?;
         let (exit_sender, exit_receiver) = mpsc::channel::<ProcessExitEvent>();
-        let process_manager = Arc::new(ProcessManager::with_reaper(Duration::from_secs(2), exit_sender));
+        let process_manager = Arc::new(
+            ProcessManager::with_reaper(Duration::from_secs(2), exit_sender)
+                .map_err(|e| PluginConstructionErrorWrapper::new(PluginConstructionError::Custom, e.to_string().into()))?,
+        );
 
         let service = AppLauncherService {
             meta: PluginMeta::try_from(&config)?,

@@ -12,7 +12,7 @@ use smearor_render_utils::draw_nerd_font_codepoint;
 use smearor_render_utils::draw_progress_bar;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicRenderer;
@@ -134,7 +134,7 @@ impl AudioAtomicWidget {
     fn update_ui(&self, status: &AudioStatusMessage) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f028}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f028}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -163,7 +163,7 @@ impl AudioAtomicWidget {
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f028}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f028}');
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.main_text_color = view_data.main_text_color.map(|c| c.to_rgba());
         data.info_text_color = view_data.info_text_color.map(|c| c.to_rgba());
@@ -268,7 +268,7 @@ impl AtomicGraphicRenderer for AudioAtomicWidget {
         };
 
         let icon_name = volume_icon_name(volume, is_muted);
-        let icon_char = resolve_icon_codepoint(icon_name).unwrap_or('\u{f028}');
+        let icon_char = resolve_codepoint(icon_name).unwrap_or('\u{f028}');
 
         let icon_size = (height as f32 * 0.5).min(40.0);
         let icon_x = (height as f32 / 2.0).min(width as f32 * 0.15);

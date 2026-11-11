@@ -18,4 +18,6 @@ pub use colors::*;
 pub use drawing::*;
 pub use fonts::label_font;
 pub use fonts::nerd_font;
-pub use icons::resolve_icon_codepoint;
+pub use icons::CodePoint;
+pub use icons::IconName;
+pub use icons::resolve_codepoint;

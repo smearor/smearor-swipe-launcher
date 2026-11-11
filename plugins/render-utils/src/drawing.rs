@@ -21,18 +21,9 @@ pub fn fill_background(pixels: &mut [u8], width: u32, height: u32, color: Color)
 
 /// Draw a Nerd Font icon centered on the image, occupying the upper portion.
 ///
-/// The icon name is resolved to a Nerd Font codepoint via the caller-provided
-/// resolver function. If the font or icon is unavailable, a circular
-/// placeholder is drawn instead.
-pub fn draw_nerd_font_icon(
-    pixels: &mut [u8],
-    width: u32,
-    height: u32,
-    icon_name: &str,
-    is_active: bool,
-    resolve_codepoint: impl Fn(&str) -> Option<char>,
-    icon_color: Option<Color>,
-) {
+/// The icon name is resolved to a Nerd Font codepoint via [`crate::icons::resolve_codepoint`].
+/// If the font or icon is unavailable, a circular placeholder is drawn instead.
+pub fn draw_nerd_font_icon(pixels: &mut [u8], width: u32, height: u32, icon_name: &str, is_active: bool, icon_color: Option<Color>) {
     let font = match nerd_font() {
         Some(f) => f,
         None => {
@@ -42,7 +33,7 @@ pub fn draw_nerd_font_icon(
         }
     };
 
-    let codepoint = match resolve_codepoint(icon_name) {
+    let codepoint = match crate::icons::resolve_codepoint(icon_name) {
         Some(c) => c,
         None => {
             debug!("render-utils: unknown icon name '{}', drawing placeholder", icon_name);
@@ -211,15 +202,7 @@ pub fn draw_progress_bar(pixels: &mut [u8], width: u32, height: u32, value: f32,
 /// Each cell contains a Nerd Font icon. The grid columns are determined by
 /// `grid_cols` (typically 2 or 3). Icons are resolved via the caller-provided
 /// resolver function.
-pub fn draw_icon_grid(
-    pixels: &mut [u8],
-    width: u32,
-    height: u32,
-    icons: &[&str],
-    grid_cols: u32,
-    is_active: bool,
-    resolve_codepoint: impl Fn(&str) -> Option<char>,
-) {
+pub fn draw_icon_grid(pixels: &mut [u8], width: u32, height: u32, icons: &[&str], grid_cols: u32, is_active: bool) {
     let font = match nerd_font() {
         Some(f) => f,
         None => return,
@@ -236,7 +219,7 @@ pub fn draw_icon_grid(
     for (i, icon_name) in icons.iter().enumerate() {
         let col = i as u32 % grid_cols;
         let row = i as u32 / grid_cols;
-        let codepoint = match resolve_codepoint(icon_name) {
+        let codepoint = match crate::icons::resolve_codepoint(icon_name) {
             Some(c) => c,
             None => continue,
         };

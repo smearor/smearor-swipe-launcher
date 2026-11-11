@@ -37,7 +37,7 @@ pub fn benchmark_tool_selection(num_iterations: usize) {
     let start = Instant::now();
     for _ in 0..num_iterations {
         for query in &queries {
-            let _ = router.select_tools(query, 5, 0.3);
+            let _ = router.select_tools_with_ranking(query, 5, 0.3);
         }
     }
     let elapsed = start.elapsed();
@@ -50,7 +50,6 @@ pub fn benchmark_tool_selection(num_iterations: usize) {
 /// Runs a micro-benchmark for tool cache operations (insert + get).
 pub fn benchmark_tool_cache(num_iterations: usize) {
     let cache = ToolCache::new();
-    let args = serde_json::json!({"key": "value", "number": 42});
     let result = smearor_voice_assistant_model::ToolResult::success("test_tool", "result".to_string(), 10);
 
     let start = Instant::now();

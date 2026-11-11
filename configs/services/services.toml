@@ -108,13 +108,13 @@ path = "target/release/libsmearor_loupedeck_service.so"
 id = "personalization"
 path = "target/release/libsmearor_personalization_service.so"
 
-[[services]]
-id = "voice_assistant"
-path = "target/release/libsmearor_voice_assistant_service.so"
-
-[[services]]
-id = "doa"
-path = "target/release/libsmearor_doa_service.so"
+#[[services]]
+#id = "voice_assistant"
+#path = "target/release/libsmearor_voice_assistant_service.so"
+#
+#[[services]]
+#id = "doa"
+#path = "target/release/libsmearor_doa_service.so"
 
 [http]
 allowed_urls = ["192.168.178.*", "https://api.open-meteo.com/*", "https://api.sunrise-sunset.org/*"]

@@ -12,7 +12,7 @@ use smearor_network_model::VpnProfilesMessage;
 use smearor_network_model::WifiSignalLevel;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
 use smearor_swipe_launcher_plugin_api::FfiEnvelopePayload;
@@ -221,7 +221,7 @@ impl NetworkAtomicWidget {
             .view
             .render(status, vpn.as_ref(), &override_data)
             .with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f0928}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f0928}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -251,7 +251,7 @@ impl NetworkAtomicWidget {
             .view
             .render(status, vpn.as_ref(), &override_data)
             .with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f0928}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f0928}');
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.icon_color = view_data.icon_color.map(|c| c.to_rgba());
         data.main_text_color = view_data.main_text_color.map(|c| c.to_rgba());

@@ -5,7 +5,7 @@ use gtk4::prelude::*;
 use smearor_model_widget::AtomicWidgetConfig;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::Color;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -387,7 +387,7 @@ impl WeatherAtomicWidget {
     fn update_ui(&self, status: &WeatherStatusMessage) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f07b}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f07b}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -427,7 +427,7 @@ impl WeatherAtomicWidget {
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f07b}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f07b}');
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.is_error = view_data.is_error;
         data.icon_color = view_data.icon_color.map(|c| c.to_rgba());

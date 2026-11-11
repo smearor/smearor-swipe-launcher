@@ -6,7 +6,7 @@ use smearor_render_utils::draw_image_centered;
 use smearor_render_utils::draw_nerd_font_codepoint;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -64,7 +64,7 @@ fn render_compact(pixels: &mut [u8], width: u32, height: u32, widget: &Wallpaper
 
     if !image_drawn {
         let icon_name = if preview_icon.is_empty() { "nf-md-wallpaper" } else { &preview_icon };
-        let icon_char = resolve_icon_codepoint(icon_name).unwrap_or('\u{f1c5}');
+        let icon_char = resolve_codepoint(icon_name).unwrap_or('\u{f1c5}');
         let icon_size = (width.min(height) as f32 * 0.5).min(36.0);
         draw_nerd_font_codepoint(pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.4, icon_size, icon_col);
     }
@@ -117,7 +117,7 @@ fn render_grid(pixels: &mut [u8], width: u32, height: u32, widget: &WallpaperWid
                 } else {
                     theme.preview_icon.as_str()
                 };
-                let icon_char = resolve_icon_codepoint(icon_name).unwrap_or('\u{f1c5}');
+                let icon_char = resolve_codepoint(icon_name).unwrap_or('\u{f1c5}');
                 let icon_size = (cell_w.min(cell_h) as f32 * 0.5).min(20.0);
                 draw_nerd_font_codepoint(
                     pixels,
@@ -131,7 +131,7 @@ fn render_grid(pixels: &mut [u8], width: u32, height: u32, widget: &WallpaperWid
                 );
             }
         } else {
-            let icon_char = resolve_icon_codepoint("nf-md-plus").unwrap_or('\u{f0fe5}');
+            let icon_char = resolve_codepoint("nf-md-plus").unwrap_or('\u{f0fe5}');
             let icon_size = (cell_w.min(cell_h) as f32 * 0.3).min(16.0);
             draw_nerd_font_codepoint(
                 pixels,

@@ -11,8 +11,8 @@ use gtk4::Orientation;
 use gtk4::pango::EllipsizeMode;
 use gtk4::prelude::WidgetExt;
 
-use crate::nerd_font::apply_icon_color;
-use crate::nerd_font::apply_text_color;
+use crate::apply_icon_color;
+use crate::apply_text_color;
 use crate::widget::Color;
 
 /// Main text label height in pixels (unscaled).

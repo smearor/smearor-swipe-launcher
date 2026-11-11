@@ -3,7 +3,7 @@ use crate::personalization::PersonalizationOverride;
 use gtk4::Label;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::AtomicWidgetConfig;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -197,7 +197,7 @@ impl VoiceAssistantAtomicWidget {
     fn update_ui_with_status(&self, status: &AssistantStatusMessage) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -211,7 +211,7 @@ impl VoiceAssistantAtomicWidget {
     fn update_ui_default(&self) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render_default(&override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -228,13 +228,13 @@ impl VoiceAssistantAtomicWidget {
         let Some(status) = status.as_ref() else {
             let override_data = self.personalization.borrow().clone();
             let view_data = self.view.render_default(&override_data);
-            let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
+            let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
             return AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         };
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or(self.view.icon_char());
         AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text)
     }
 }

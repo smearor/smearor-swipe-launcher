@@ -8,7 +8,7 @@ use smearor_mpris_model::MprisStatusMessage;
 use smearor_mpris_model::TOPIC_STATUS;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
 use smearor_swipe_launcher_plugin_api::FfiEnvelopePayload;
@@ -221,7 +221,7 @@ impl MprisAtomicWidget {
     fn update_ui(&self, status: &MprisStatusMessage) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f001}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f001}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -250,7 +250,7 @@ impl MprisAtomicWidget {
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data).with_text_colors(&self.config.text_colors);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f001}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f001}');
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.main_text_color = view_data.main_text_color.map(|c| c.to_rgba());
         data.info_text_color = view_data.info_text_color.map(|c| c.to_rgba());

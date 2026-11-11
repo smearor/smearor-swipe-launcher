@@ -18,7 +18,7 @@ use smearor_render_utils::background_color;
 use smearor_render_utils::draw_progress_bar;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::AtomicAction;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
@@ -260,7 +260,7 @@ impl ClockAtomicWidget {
 
                     if should_broadcast {
                         let icon_name = view.icon_name();
-                        let icon_char = resolve_icon_codepoint(icon_name).unwrap_or('\u{f017}');
+                        let icon_char = resolve_codepoint(icon_name).unwrap_or('\u{f017}');
                         smearor_swipe_launcher_plugin_api::update_labels(
                             &*icon_label.borrow(),
                             &*main_label.borrow(),
@@ -282,7 +282,7 @@ impl ClockAtomicWidget {
 
     pub fn update_ui(&self) {
         let view_data = self.render_view_data();
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f017}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f017}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -332,7 +332,7 @@ impl ClockAtomicWidget {
     /// Extract graphic rendering data for the centralised rendering pipeline.
     fn render_atomic_graphic_data(&self) -> AtomicGraphicData {
         let view_data = self.render_view_data();
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f017}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f017}');
         let mut data = AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text);
         data.main_text_color = self.config.text_colors.main_text_color().map(|c| c.to_rgba());
         data.info_text_color = self.config.text_colors.info_text_color().map(|c| c.to_rgba());

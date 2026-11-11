@@ -13,7 +13,7 @@ use smearor_render_utils::background_color;
 use smearor_render_utils::draw_nerd_font_codepoint;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -43,7 +43,7 @@ fn render_view_data_to_graphic(width: u32, height: u32, view_data: ViewData, ico
     let main_col = view_data.main_text_color.map(|c| c.to_rgba()).unwrap_or(text_col);
     let info_col = view_data.info_text_color.map(|c| c.to_rgba()).unwrap_or(text_col);
 
-    let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f2db}');
+    let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f2db}');
     draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
 
     if !view_data.main_text.is_empty() {

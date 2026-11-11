@@ -1,18 +1,12 @@
-/// Resolve a Nerd Font icon name (e.g. `nf-weather-day_sunny`) to its
-/// Unicode codepoint character by looking it up in the `nerd_gtk_icons`
-/// codepoint map.
+// Icon codepoint resolution — delegates to nerd-fonts-rs newtypes.
+
+pub use nerd_fonts_rs::CodePoint;
+pub use nerd_fonts_rs::IconName;
+
+/// Resolves an icon name (e.g. `"fa-gamepad"`, `"nf-fa-gamepad"` or
+/// `"nf-fa-gamepad-symbolic"`) to its Unicode codepoint.
 ///
-/// The name is normalized to the GTK symbolic icon name format
-/// (kebab-case, `-symbolic` suffix) before lookup.
-pub fn resolve_icon_codepoint(icon_name: &str) -> Option<char> {
-    let normalized = icon_name.replace('_', "-").to_lowercase();
-    let with_suffix = if normalized.ends_with("-symbolic") {
-        normalized
-    } else {
-        format!("{}-symbolic", normalized)
-    };
-    nerd_gtk_icons::codepoint_map::ICONS
-        .entries()
-        .find(|(_, name)| **name == with_suffix)
-        .map(|(c, _)| *c)
+/// Returns `None` for unknown icon names.
+pub fn resolve_codepoint(icon_name: &str) -> Option<char> {
+    IconName::parse(icon_name).and_then(|name| nerd_fonts_rs::icons::codepoint_map::REVERSE_ICONS.get(name.as_ref()).copied())
 }

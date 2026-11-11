@@ -6,7 +6,7 @@ use smearor_notifications_model::NotificationStatusMessage;
 use smearor_notifications_model::TOPIC_STATUS;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::AtomicWidgetConfig;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -148,7 +148,7 @@ impl NotificationAtomicWidget {
     fn update_ui(&self, status: &NotificationStatusMessage) {
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f0f3}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f0f3}');
         smearor_swipe_launcher_plugin_api::update_labels(
             &*self.icon_label.borrow(),
             &*self.main_label.borrow(),
@@ -168,7 +168,7 @@ impl NotificationAtomicWidget {
 
         let override_data = self.personalization.borrow().clone();
         let view_data = self.view.render(status, &override_data);
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f0f3}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f0f3}');
         AtomicGraphicData::new(icon_char, view_data.main_text, view_data.info_text)
     }
 }

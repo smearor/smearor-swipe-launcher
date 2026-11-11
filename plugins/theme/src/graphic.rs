@@ -5,7 +5,7 @@ use smearor_render_utils::background_color;
 use smearor_render_utils::draw_nerd_font_codepoint;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -34,7 +34,7 @@ impl GraphicRenderer for ThemeWidget {
         let labels = ThemeLabels::from_personalization(personalization.as_ref());
         let view_data = render_view(status.as_ref(), &self.config, &labels);
 
-        let icon_char = resolve_icon_codepoint(&view_data.icon_name).unwrap_or('\u{f1c5}');
+        let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f1c5}');
         let icon_size = (width.min(height) as f32 * 0.5).min(36.0);
         draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
 

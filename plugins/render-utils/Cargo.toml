@@ -10,7 +10,7 @@ authors.workspace = true
 ab_glyph = { workspace = true }
 image = { workspace = true }
 imageproc = { workspace = true }
-nerd_gtk_icons = { workspace = true }
+nerd-fonts-rs = { workspace = true, features = ["render", "embed-fonts"] }
 resvg = { workspace = true }
 tracing = { workspace = true }
 usvg = { workspace = true }

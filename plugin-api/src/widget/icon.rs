@@ -227,3 +227,15 @@ mod tests {
         assert_eq!(Color::BLACK.a, 1.0);
     }
 }
+
+impl From<Color> for pixel_drawing::Color<f64> {
+    fn from(c: Color) -> Self {
+        Self::new_rgba(c.r, c.g, c.b, c.a)
+    }
+}
+
+impl From<pixel_drawing::Color<f64>> for Color {
+    fn from(c: pixel_drawing::Color<f64>) -> Self {
+        Self::new_rgba(c.r, c.g, c.b, c.a)
+    }
+}

@@ -260,12 +260,10 @@ impl LauncherHost {
                 }
             }
 
-            // Register Nerd Font icons as GTK GResource for native icon loading
-            if let Err(e) = nerd_gtk_icons::register_icons() {
-                error!("Failed to register nerd font icons: {e}");
-            }
+            // Initialize nerd-fonts-rs: registers font + icon GResources and font-face CSS
+            let _ = nerd_fonts_rs::init();
             if let Some(display) = gtk4::gdk::Display::default() {
-                gtk4::IconTheme::for_display(&display).add_resource_path("/com/nerd/icons");
+                let _ = nerd_fonts_rs::NerdFonts::install_icon_theme(&display);
             }
 
             create_css_provider();

@@ -9,7 +9,7 @@ use smearor_render_utils::draw_icon_grid;
 use smearor_render_utils::draw_nerd_font_codepoint;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
-use smearor_render_utils::resolve_icon_codepoint;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -54,7 +54,7 @@ fn render_compact(pixels: &mut [u8], width: u32, height: u32, widget: &PowerWidg
     let view_idx = *widget.current_view.borrow();
     let action = actions.get(view_idx).cloned().unwrap_or(PowerAction::Shutdown);
 
-    let icon_char = resolve_icon_codepoint(power_action_icon(&action)).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
+    let icon_char = resolve_codepoint(power_action_icon(&action)).unwrap_or(power_action_icon_unicode(&action).chars().next().unwrap_or('\u{f0425}'));
 
     let icon_size = widget.config.icon_config.icon_size() as f32;
     draw_nerd_font_codepoint(pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
@@ -94,7 +94,7 @@ fn render_confirm(pixels: &mut [u8], width: u32, height: u32, widget: &PowerWidg
     let icon_names: Vec<String> = confirm_actions.iter().map(|a| power_action_icon(a).to_string()).collect();
     let icon_refs: Vec<&str> = icon_names.iter().map(|s| s.as_str()).collect();
 
-    draw_icon_grid(pixels, width, height, &icon_refs, 2, false, resolve_icon_codepoint);
+    draw_icon_grid(pixels, width, height, &icon_refs, 2, false);
 
     let text_col = text_color(false);
     let labels: Vec<String> = confirm_actions.iter().map(|a| PowerLabel::from_action(a, *locale)).collect();
