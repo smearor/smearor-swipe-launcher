@@ -5,8 +5,12 @@ use ab_glyph::Font;
 use ab_glyph::FontVec;
 use ab_glyph::Glyph;
 use ab_glyph::PxScale;
-use ab_glyph::PxScaleFont;
 use ab_glyph::ScaleFont;
+use smearor_commons_font::centered_glyph;
+use smearor_commons_font::glyph_fit_scale;
+use smearor_commons_font::truncate_text_to_width;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Vec2;
 use tracing::debug;
 
 /// Fill the entire pixel buffer with a solid background color.
@@ -45,14 +49,9 @@ pub fn draw_nerd_font_icon(pixels: &mut [u8], width: u32, height: u32, icon_name
     let color = icon_color.unwrap_or_else(|| crate::colors::text_color(is_active));
 
     let icon_size = (width.min(height) as f32 * 0.6).min(48.0);
-    let scale = PxScale::from(icon_size);
-    let scaled_font = font.as_scaled(scale);
-
     let glyph_id = font.glyph_id(codepoint);
-    let glyph: Glyph = glyph_id.with_scale_and_position(
-        scale,
-        ab_glyph::point((width as f32 - scaled_font.h_advance(glyph_id)) / 2.0, (height as f32 * 0.4) + scaled_font.ascent() / 2.0),
-    );
+    let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
+    let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(width as f32 / 2.0, height as f32 * 0.4));
 
     draw_glyph(pixels, width, height, font, &glyph, color);
 }
@@ -106,7 +105,7 @@ pub fn draw_label_text(pixels: &mut [u8], width: u32, height: u32, text: &str, i
     let scale = PxScale::from(font_size);
     let scaled_font = font.as_scaled(scale);
 
-    let max_width = width as f32 * 0.9;
+    let max_width = Pixels::new(width as f32 * 0.9);
     let truncated = truncate_text_to_width(text, &scaled_font, max_width);
     if truncated.is_empty() {
         return;
@@ -135,13 +134,9 @@ pub fn draw_nerd_font_codepoint(pixels: &mut [u8], width: u32, height: u32, code
         None => return,
     };
 
-    let scale = PxScale::from(icon_size);
-    let scaled_font = font.as_scaled(scale);
     let glyph_id = font.glyph_id(codepoint);
-    let glyph: Glyph = glyph_id.with_scale_and_position(
-        scale,
-        ab_glyph::point(center_x - scaled_font.h_advance(glyph_id) / 2.0, center_y + scaled_font.ascent() / 2.0),
-    );
+    let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
+    let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(center_x, center_y));
     draw_glyph(pixels, width, height, font, &glyph, color);
 }
 
@@ -159,7 +154,7 @@ pub fn draw_text_centered(pixels: &mut [u8], width: u32, height: u32, text: &str
 
     let scale = PxScale::from(font_size);
     let scaled_font = font.as_scaled(scale);
-    let max_width = width as f32 * 0.9;
+    let max_width = Pixels::new(width as f32 * 0.9);
     let truncated = truncate_text_to_width(text, &scaled_font, max_width);
     if truncated.is_empty() {
         return;
@@ -212,8 +207,6 @@ pub fn draw_icon_grid(pixels: &mut [u8], width: u32, height: u32, icons: &[&str]
     let cell_w = width / grid_cols;
     let cell_h = height / rows;
     let icon_size = (cell_w.min(cell_h) as f32 * 0.6).min(24.0);
-    let scale = PxScale::from(icon_size);
-    let scaled_font = font.as_scaled(scale);
     let color = crate::colors::text_color(is_active);
 
     for (i, icon_name) in icons.iter().enumerate() {
@@ -224,29 +217,12 @@ pub fn draw_icon_grid(pixels: &mut [u8], width: u32, height: u32, icons: &[&str]
             None => continue,
         };
         let glyph_id = font.glyph_id(codepoint);
+        let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
         let center_x = col * cell_w + cell_w / 2;
         let center_y = row * cell_h + cell_h / 2;
-        let glyph: Glyph = glyph_id.with_scale_and_position(
-            scale,
-            ab_glyph::point(center_x as f32 - scaled_font.h_advance(glyph_id) / 2.0, center_y as f32 + scaled_font.ascent() / 2.0),
-        );
+        let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(center_x as f32, center_y as f32));
         draw_glyph(pixels, width, height, font, &glyph, color);
     }
-}
-
-/// Truncate text to fit within a maximum pixel width.
-pub fn truncate_text_to_width(text: &str, scaled_font: &PxScaleFont<&FontVec>, max_width: f32) -> String {
-    let mut result = String::new();
-    let mut current_width: f32 = 0.0;
-    for ch in text.chars() {
-        let char_width = scaled_font.h_advance(scaled_font.glyph_id(ch));
-        if current_width + char_width > max_width {
-            break;
-        }
-        result.push(ch);
-        current_width += char_width;
-    }
-    result
 }
 
 /// Rasterize a single glyph and blend it into the pixel buffer.

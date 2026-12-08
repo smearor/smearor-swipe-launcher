@@ -103,7 +103,7 @@ mod serde_tests {
             ..Default::default()
         };
         let json = serde_json::to_string(&icon).unwrap();
-        assert!(json.contains("\"#FF0000\""), "expected hex string in {json}");
+        assert!(json.contains("\"#ff0000\""), "expected hex string in {json}");
     }
 }
 

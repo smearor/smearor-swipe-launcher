@@ -1,6 +1,10 @@
 use crate::config::AppLauncherServiceConfig;
 use freedesktop_entry_parser::Entry;
 use glib::MainContext;
+use process_manager_engine::ProcessConfig;
+use process_manager_engine::ProcessExitEvent;
+use process_manager_engine::ProcessManager;
+use process_manager_engine::StdioConfig;
 use smearor_app_launcher_model::AppInfo;
 use smearor_app_launcher_model::DesktopFileCommandAction;
 use smearor_app_launcher_model::DesktopFileCommandMessage;
@@ -26,10 +30,6 @@ use smearor_swipe_launcher_plugin_api::PluginMeta;
 use smearor_swipe_launcher_plugin_api::PluginMetaGetter;
 use smearor_swipe_launcher_plugin_api::ServicePlugin;
 use smearor_swipe_launcher_plugin_api::TypedMessage;
-use smearor_wrot_process::ProcessConfig;
-use smearor_wrot_process::ProcessExitEvent;
-use smearor_wrot_process::ProcessManager;
-use smearor_wrot_process::StdioConfig;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -76,7 +76,7 @@ impl AppLauncherService {
         MainContext::default().spawn_local(async move {
             while let Some(event) = event_rx.recv().await {
                 debug!("AppLauncher Service: App exited naturally: {}", event.label);
-                broadcaster.broadcast_message_to_topic(DesktopFileStatusMessage::stopped(&event.label));
+                broadcaster.broadcast_message_to_topic(DesktopFileStatusMessage::stopped(event.label.as_str()));
             }
         });
 
@@ -160,7 +160,7 @@ impl AppLauncherService {
 
             match self.process_manager.start(desktop_file, &config) {
                 Ok(id) => {
-                    let pid = self.process_manager.get(id).map(|p| p.pid).unwrap_or(0);
+                    let pid = self.process_manager.get_pid(id).unwrap_or(0);
                     debug!("AppLauncher Service: Successfully spawned {} with PID {} (forked={forked})", program, pid);
 
                     if forked {
@@ -196,14 +196,14 @@ impl AppLauncherService {
             .labels()
             .into_iter()
             .map(|label| {
-                let pids = self.process_manager.pids_by_label(&label);
+                let pids = self.process_manager.pids_by_label(label.as_str());
                 let terminate_on_exit = self
                     .process_manager
-                    .get_by_label(&label)
+                    .get_by_label(label.as_str())
                     .first()
                     .map(|(_, p)| p.terminate_on_exit)
                     .unwrap_or(false);
-                (label, pids, terminate_on_exit)
+                (label.into_inner(), pids, terminate_on_exit)
             })
             .collect()
     }

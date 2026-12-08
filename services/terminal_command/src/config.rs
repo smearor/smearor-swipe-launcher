@@ -1,5 +1,5 @@
+use process_manager_engine::KillSignal;
 use serde::Deserialize;
-use smearor_wrot_process::KillSignal;
 use std::collections::HashMap;
 use std::path::PathBuf;
 

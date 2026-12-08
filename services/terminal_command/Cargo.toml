@@ -19,7 +19,7 @@ serde_json = { workspace = true }
 smearor-swipe-launcher-plugin-api = { path = "../../plugin-api" }
 smearor-terminal-command-model = { path = "../../model/terminal_command" }
 smearor-model-mcp = { path = "../../model/mcp" }
-smearor-wrot-process = { workspace = true }
+process-manager-engine = { workspace = true }
 stabby = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }

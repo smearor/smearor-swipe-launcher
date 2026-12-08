@@ -1,5 +1,9 @@
 use crate::config::TerminalCommandServiceConfig;
 use glib::MainContext;
+use process_manager_engine::ProcessConfig;
+use process_manager_engine::ProcessExitEvent;
+use process_manager_engine::ProcessManager;
+use process_manager_engine::StdioConfig;
 use smearor_model_mcp::InvokePromptMessage;
 use smearor_model_mcp::InvokeResourceMessage;
 use smearor_model_mcp::InvokeToolMessage;
@@ -24,10 +28,6 @@ use smearor_terminal_command_model::TerminalCommandAction;
 use smearor_terminal_command_model::TerminalCommandMessage;
 use smearor_terminal_command_model::TerminalCommandStatusMessage;
 use smearor_terminal_command_model::register_json_converters;
-use smearor_wrot_process::ProcessConfig;
-use smearor_wrot_process::ProcessExitEvent;
-use smearor_wrot_process::ProcessManager;
-use smearor_wrot_process::StdioConfig;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -76,9 +76,9 @@ impl TerminalCommandService {
         MainContext::default().spawn_local(async move {
             while let Some(event) = event_rx.recv().await {
                 debug!("TerminalCommand Service: Process exited: label={}, pid={}", event.label, event.pid);
-                broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::stopped(&event.label));
+                broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::stopped(event.label.as_str()));
                 if event.restart_on_exit
-                    && let Some(definition) = commands.get(&event.label)
+                    && let Some(definition) = commands.get(event.label.as_str())
                 {
                     debug!("TerminalCommand Service: Restarting command: {}", event.label);
                     let config = ProcessConfig::builder()
@@ -87,23 +87,23 @@ impl TerminalCommandService {
                         .env(definition.env.clone())
                         .working_dir(definition.working_dir.clone())
                         .kill_signal(definition.kill_signal)
-                        .terminate_timeout_ms(definition.terminate_timeout_ms)
+                        .terminate_timeout(Duration::from_millis(definition.terminate_timeout_ms))
                         .restart_on_exit(definition.restart_on_exit)
                         .stdin(StdioConfig::Null)
                         .stdout(StdioConfig::Null)
                         .stderr(StdioConfig::Null)
                         .build();
-                    match process_manager_for_restart.start(&event.label, &config) {
+                    match process_manager_for_restart.start(event.label.as_str(), &config) {
                         Ok(id) => {
                             debug!("TerminalCommand Service: Restarted command {} with process id {}", event.label, id);
-                            let pids = process_manager_for_restart.pids_by_label(&event.label);
+                            let pids = process_manager_for_restart.pids_by_label(event.label.as_str());
                             if let Some(pid) = pids.first() {
-                                broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::running(&event.label, *pid));
+                                broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::running(event.label.as_str(), *pid));
                             }
                         }
                         Err(e) => {
                             error!("TerminalCommand Service: Failed to restart command {}: {}", event.label, e);
-                            broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::failed(&event.label));
+                            broadcaster.broadcast_message_to_topic(TerminalCommandStatusMessage::failed(event.label.as_str()));
                         }
                     }
                 }
@@ -140,7 +140,7 @@ impl TerminalCommandService {
             .forked(forked)
             .terminate_on_exit(terminate_on_exit)
             .kill_signal(definition.kill_signal)
-            .terminate_timeout_ms(definition.terminate_timeout_ms)
+            .terminate_timeout(Duration::from_millis(definition.terminate_timeout_ms))
             .restart_on_exit(definition.restart_on_exit)
             .stdin(StdioConfig::Null)
             .stdout(StdioConfig::Null)
@@ -149,7 +149,7 @@ impl TerminalCommandService {
 
         match self.process_manager.start(command_id, &config) {
             Ok(id) => {
-                let pid = self.process_manager.get(id).map(|p| p.pid).unwrap_or(0);
+                let pid = self.process_manager.get_pid(id).unwrap_or(0);
                 debug!("TerminalCommand Service: Successfully spawned {} with PID {} (forked={forked})", definition.command, pid);
                 if !forked {
                     self.broadcast_message_to_topic(TerminalCommandStatusMessage::running(command_id, pid));

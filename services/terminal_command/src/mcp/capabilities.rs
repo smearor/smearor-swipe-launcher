@@ -78,14 +78,14 @@ impl TerminalCommandService {
             .labels()
             .into_iter()
             .map(|label| {
-                let pids = self.process_manager.pids_by_label(&label);
+                let pids = self.process_manager.pids_by_label(label.as_str());
                 let terminate_on_exit = self
                     .process_manager
-                    .get_by_label(&label)
+                    .get_by_label(label.as_str())
                     .first()
                     .map(|(_, p)| p.terminate_on_exit)
                     .unwrap_or(false);
-                (label, pids, terminate_on_exit)
+                (label.into_inner(), pids, terminate_on_exit)
             })
             .collect()
     }

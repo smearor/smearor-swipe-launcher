@@ -14,9 +14,9 @@ use smearor_commons_color::ParseColorError;
 /// implementations (e.g. green = safe, red = dangerous) and by
 /// `WidgetIcon::icon_color` for user-configured icon colors.
 ///
-/// Parsing (`FromStr`) accepts `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`
-/// (with or without the leading `#`); `Display` formats as `#RRGGBB` when
-/// opaque and `#RRGGBBAA` otherwise. Serde uses the same hex string format.
+/// Parsing (`FromStr`) accepts `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa` and
+/// CSS named colors; `Display` formats as `#rrggbb` when opaque and
+/// `#rrggbbaa` otherwise (lowercase). Serde uses the same hex string format.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct Color(pub smearor_commons_color::Color<f64>);
@@ -137,18 +137,6 @@ impl From<Color> for smearor_commons_color::Color<f64> {
     }
 }
 
-impl From<Color> for pixel_drawing::Color<f64> {
-    fn from(c: Color) -> Self {
-        Self::new_rgba(c.r, c.g, c.b, c.a)
-    }
-}
-
-impl From<pixel_drawing::Color<f64>> for Color {
-    fn from(c: pixel_drawing::Color<f64>) -> Self {
-        Self::new_rgba(c.r, c.g, c.b, c.a)
-    }
-}
-
 /// Trait for types that can provide icon rendering hints.
 ///
 /// Implementations return an optional color (for semantic coloring based on
@@ -195,9 +183,14 @@ mod tests {
     }
 
     #[test]
-    fn parse_without_hash() {
-        let color = "ff6600".parse::<Color>().unwrap();
-        assert_eq!(color, Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 1.0));
+    fn parse_named_color() {
+        let color = "red".parse::<Color>().unwrap();
+        assert_eq!(color, Color::new_rgba(1.0, 0.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn parse_without_hash_is_rejected() {
+        assert!("ff6600".parse::<Color>().is_err());
     }
 
     #[test]
@@ -216,13 +209,13 @@ mod tests {
     #[test]
     fn display_opaque() {
         let color = Color::new(1.0, 102.0 / 255.0, 0.0);
-        assert_eq!(color.to_string(), "#FF6600");
+        assert_eq!(color.to_string(), "#ff6600");
     }
 
     #[test]
     fn display_with_alpha() {
         let color = Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 128.0 / 255.0);
-        assert_eq!(color.to_string(), "#FF660080");
+        assert_eq!(color.to_string(), "#ff660080");
     }
 
     #[test]
@@ -250,7 +243,7 @@ mod tests {
     fn serde_hex_roundtrip() {
         let color = Color::new_rgba(1.0, 102.0 / 255.0, 0.0, 128.0 / 255.0);
         let json = serde_json::to_string(&color).unwrap();
-        assert_eq!(json, "\"#FF660080\"");
+        assert_eq!(json, "\"#ff660080\"");
         let parsed: Color = serde_json::from_str(&json).unwrap();
         assert_eq!(parsed, color);
     }
