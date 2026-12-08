@@ -1,10 +1,12 @@
 use crate::config::AppLauncherServiceConfig;
 use freedesktop_entry_parser::Entry;
+use futures_util::StreamExt;
 use glib::MainContext;
-use process_manager_engine::ProcessConfig;
-use process_manager_engine::ProcessExitEvent;
-use process_manager_engine::ProcessManager;
-use process_manager_engine::StdioConfig;
+use process_manager_model::Label;
+use process_manager_model::ProcessInfo;
+use process_manager_model::StartProcessArgs;
+use process_manager_model::StdioConfig;
+use process_manager_model::dbus::ProcessManagerProxy;
 use smearor_app_launcher_model::AppInfo;
 use smearor_app_launcher_model::DesktopFileCommandAction;
 use smearor_app_launcher_model::DesktopFileCommandMessage;
@@ -30,18 +32,63 @@ use smearor_swipe_launcher_plugin_api::PluginMeta;
 use smearor_swipe_launcher_plugin_api::PluginMetaGetter;
 use smearor_swipe_launcher_plugin_api::ServicePlugin;
 use smearor_swipe_launcher_plugin_api::TypedMessage;
-use std::sync::Arc;
-use std::sync::mpsc;
-use std::time::Duration;
+use std::collections::HashMap;
 use tracing::debug;
 use tracing::error;
 use tracing::trace;
+
+/// Label prefix isolating this service's processes inside the daemon's
+/// shared process table.
+const LABEL_PREFIX: &str = "app-launcher:";
+
+/// Builds the daemon-facing label for a desktop file.
+fn desktop_file_label(desktop_file: &str) -> Label {
+    Label::new(format!("{LABEL_PREFIX}{desktop_file}"))
+}
+
+/// Maps a daemon label back to the desktop file; `None` for foreign labels.
+fn parse_desktop_file_label(label: &str) -> Option<&str> {
+    label.strip_prefix(LABEL_PREFIX)
+}
+
+/// Connects to the process-manager daemon's session bus interface.
+async fn connect_process_manager() -> zbus::Result<ProcessManagerProxy<'static>> {
+    let connection = zbus::Connection::session().await?;
+    let proxy = zbus::Proxy::new_owned(
+        connection,
+        process_manager_model::dbus::BUS_NAME,
+        process_manager_model::dbus::OBJECT_PATH,
+        process_manager_model::dbus::INTERFACE_NAME,
+    )
+    .await?;
+    Ok(ProcessManagerProxy::from(proxy))
+}
+
+/// Decodes `ListProcesses` into the process table.
+fn list_processes(proxy: &ProcessManagerProxy<'static>) -> Vec<ProcessInfo> {
+    let json = match zbus::block_on(proxy.list_processes()) {
+        Ok(json) => json,
+        Err(e) => {
+            error!("Failed to list daemon processes: {e}");
+            return Vec::new();
+        }
+    };
+    serde_json::from_str(&json).unwrap_or_else(|e| {
+        error!("Failed to decode process table JSON: {e}");
+        Vec::new()
+    })
+}
+
+/// Looks up the PID of a freshly started process by its `ProcessId`.
+fn pid_of(proxy: &ProcessManagerProxy<'static>, id: process_manager_model::ProcessId) -> u32 {
+    list_processes(proxy).into_iter().find(|info| info.id == id).map(|info| info.pid).unwrap_or(0)
+}
 
 pub struct AppLauncherService {
     pub meta: PluginMeta,
     pub core_context: Option<FfiCoreContext>,
     pub config: AppLauncherServiceConfig,
-    pub process_manager: Arc<ProcessManager>,
+    pub process_manager: ProcessManagerProxy<'static>,
 }
 
 impl AppLauncherService {
@@ -50,11 +97,8 @@ impl AppLauncherService {
 
         let app_launcher_config: AppLauncherServiceConfig = serde_json::from_value(config.config.clone())
             .map_err(|e| PluginConstructionErrorWrapper::new(PluginConstructionError::FailedToParseWidgetConfig, e.to_string().into()))?;
-        let (exit_sender, exit_receiver) = mpsc::channel::<ProcessExitEvent>();
-        let process_manager = Arc::new(
-            ProcessManager::with_reaper(Duration::from_secs(2), exit_sender)
-                .map_err(|e| PluginConstructionErrorWrapper::new(PluginConstructionError::Custom, e.to_string().into()))?,
-        );
+        let process_manager = zbus::block_on(connect_process_manager())
+            .map_err(|e| PluginConstructionErrorWrapper::new(PluginConstructionError::Custom, e.to_string().into()))?;
 
         let service = AppLauncherService {
             meta: PluginMeta::try_from(&config)?,
@@ -63,22 +107,33 @@ impl AppLauncherService {
             process_manager,
         };
 
-        let (event_tx, mut event_rx) = tokio::sync::mpsc::unbounded_channel::<ProcessExitEvent>();
-        std::thread::spawn(move || {
-            while let Ok(event) = exit_receiver.recv() {
-                if event_tx.send(event).is_err() {
-                    break;
-                }
-            }
-        });
-
-        let broadcaster = service.get_broadcaster();
-        MainContext::default().spawn_local(async move {
-            while let Some(event) = event_rx.recv().await {
-                debug!("AppLauncher Service: App exited naturally: {}", event.label);
-                broadcaster.broadcast_message_to_topic(DesktopFileStatusMessage::stopped(event.label.as_str()));
-            }
-        });
+        macro_rules! forward_exit_signal {
+            ($receive:ident) => {{
+                let proxy = service.process_manager.clone();
+                let broadcaster = service.get_broadcaster();
+                MainContext::default().spawn_local(async move {
+                    match proxy.$receive().await {
+                        Ok(mut stream) => {
+                            while let Some(signal) = stream.next().await {
+                                match signal.args() {
+                                    Ok(args) => {
+                                        if let Some(desktop_file) = parse_desktop_file_label(args.data().label.as_str()) {
+                                            debug!("AppLauncher Service: App exited: {}", args.data().label.as_str());
+                                            broadcaster.broadcast_message_to_topic(DesktopFileStatusMessage::stopped(desktop_file));
+                                        }
+                                    }
+                                    Err(e) => error!("AppLauncher Service: Failed to decode process event: {e}"),
+                                }
+                            }
+                        }
+                        Err(e) => error!("AppLauncher Service: Failed to subscribe to process events: {e}"),
+                    }
+                });
+            }};
+        }
+        forward_exit_signal!(receive_process_stopped);
+        forward_exit_signal!(receive_process_crashed);
+        forward_exit_signal!(receive_process_failed);
 
         service.register_mcp_capabilities();
         Ok(service)
@@ -148,19 +203,27 @@ impl AppLauncherService {
             trace!("clean_args: {:?}", clean_args);
             debug!("full command: {program} {}", clean_args.join(" "));
 
-            let config = ProcessConfig::builder()
-                .command(program.clone())
-                .args(clean_args)
-                .forked(forked)
-                .terminate_on_exit(terminate_on_exit)
-                .stdin(StdioConfig::Null)
-                .stdout(StdioConfig::Null)
-                .stderr(StdioConfig::Null)
-                .build();
+            let args = StartProcessArgs {
+                command: program.clone(),
+                args: Some(clean_args),
+                forked: Some(forked),
+                terminate_on_exit: Some(terminate_on_exit),
+                stdin: Some(StdioConfig::Null),
+                stdout: Some(StdioConfig::Null),
+                stderr: Some(StdioConfig::Null),
+                ..Default::default()
+            };
+            let config_json = match serde_json::to_string(&args) {
+                Ok(json) => json,
+                Err(e) => {
+                    error!("AppLauncher Service: Failed to serialize spawn args: {e}");
+                    return Err(format!("Failed to serialize spawn args for {program}: {e}"));
+                }
+            };
 
-            match self.process_manager.start(desktop_file, &config) {
+            match zbus::block_on(self.process_manager.start_process(desktop_file_label(desktop_file), &config_json)) {
                 Ok(id) => {
-                    let pid = self.process_manager.get_pid(id).unwrap_or(0);
+                    let pid = pid_of(&self.process_manager, id);
                     debug!("AppLauncher Service: Successfully spawned {} with PID {} (forked={forked})", program, pid);
 
                     if forked {
@@ -180,7 +243,7 @@ impl AppLauncherService {
 
     pub(crate) fn handle_terminate(&self, desktop_file: &str) {
         trace!("AppLauncher Service: Terminating app: {desktop_file}");
-        match self.process_manager.stop_label(desktop_file) {
+        match zbus::block_on(self.process_manager.stop_label(desktop_file_label(desktop_file))) {
             Ok(_) => {
                 debug!("AppLauncher Service: Successfully terminated app: {desktop_file}");
             }
@@ -192,19 +255,17 @@ impl AppLauncherService {
     }
 
     pub(crate) fn running_apps_snapshot(&self) -> Vec<(String, Vec<u32>, bool)> {
-        self.process_manager
-            .labels()
+        let mut by_desktop_file: HashMap<String, (Vec<u32>, bool)> = HashMap::new();
+        for info in list_processes(&self.process_manager) {
+            if let Some(desktop_file) = parse_desktop_file_label(info.label.as_str()) {
+                let entry = by_desktop_file.entry(desktop_file.to_string()).or_default();
+                entry.0.push(info.pid);
+                entry.1 = info.terminate_on_exit;
+            }
+        }
+        by_desktop_file
             .into_iter()
-            .map(|label| {
-                let pids = self.process_manager.pids_by_label(label.as_str());
-                let terminate_on_exit = self
-                    .process_manager
-                    .get_by_label(label.as_str())
-                    .first()
-                    .map(|(_, p)| p.terminate_on_exit)
-                    .unwrap_or(false);
-                (label.into_inner(), pids, terminate_on_exit)
-            })
+            .map(|(desktop_file, (pids, terminate_on_exit))| (desktop_file, pids, terminate_on_exit))
             .collect()
     }
 

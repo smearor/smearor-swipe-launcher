@@ -74,20 +74,7 @@ impl McpCapabilitiesRegistrator for TerminalCommandService {
 impl TerminalCommandService {
     /// Returns a snapshot of all running tracked commands.
     pub fn running_commands_snapshot(&self) -> Vec<(String, Vec<u32>, bool)> {
-        self.process_manager
-            .labels()
-            .into_iter()
-            .map(|label| {
-                let pids = self.process_manager.pids_by_label(label.as_str());
-                let terminate_on_exit = self
-                    .process_manager
-                    .get_by_label(label.as_str())
-                    .first()
-                    .map(|(_, p)| p.terminate_on_exit)
-                    .unwrap_or(false);
-                (label.into_inner(), pids, terminate_on_exit)
-            })
-            .collect()
+        crate::service::group_processes_by_command(&self.process_manager)
     }
 
     /// Returns a snapshot of all configured commands.

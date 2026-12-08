@@ -1,4 +1,4 @@
-use process_manager_engine::KillSignal;
+use process_manager_model::KillSignal;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
