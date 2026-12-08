@@ -1,6 +1,7 @@
 [Unit]
 Description=Smearor Swipe Launcher (Hyprland)
-After=graphical-session.target
+After=graphical-session.target process-managerd.service
+Wants=process-managerd.service
 Requires=graphical-session.target
 
 [Service]

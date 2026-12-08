@@ -1,6 +1,7 @@
 [Unit]
 Description=Smearor Swipe Launcher (GNOME)
-After=gnome-session.target
+After=gnome-session.target process-managerd.service
+Wants=process-managerd.service
 Requires=gnome-session.target
 
 [Service]
