@@ -12,8 +12,6 @@ crate-type = ["cdylib"]
 
 [dependencies]
 stabby = { workspace = true }
-dirs = { workspace = true }
-freedesktop_entry_parser = { workspace = true }
 glib = { workspace = true }
 gtk4 = { workspace = true }
 miette = { workspace = true }

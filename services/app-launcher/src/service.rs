@@ -1,10 +1,12 @@
 use crate::config::AppLauncherServiceConfig;
-use freedesktop_entry_parser::Entry;
 use futures_util::StreamExt;
 use glib::MainContext;
+use process_manager_model::CommandWrapper;
+use process_manager_model::DesktopApplication;
 use process_manager_model::Label;
 use process_manager_model::ProcessInfo;
-use process_manager_model::StartProcessArgs;
+use process_manager_model::Rotation;
+use process_manager_model::StartApplicationArgs;
 use process_manager_model::StdioConfig;
 use process_manager_model::dbus::ProcessManagerProxy;
 use smearor_app_launcher_model::AppInfo;
@@ -37,8 +39,12 @@ use tracing::debug;
 use tracing::error;
 use tracing::trace;
 
-/// Label prefix isolating this service's processes inside the daemon's
-/// shared process table.
+/// Namespace isolating this service's processes inside the daemon's
+/// shared process table - the daemon registers them as
+/// `"app-launcher:<desktop_file>"`.
+const NAMESPACE: &str = "app-launcher";
+
+/// Label prefix of this service's registered processes.
 const LABEL_PREFIX: &str = "app-launcher:";
 
 /// Builds the daemon-facing label for a desktop file.
@@ -146,96 +152,56 @@ impl AppLauncherService {
         forked: bool,
         terminate_on_exit: bool,
     ) -> Result<(), String> {
-        trace!("AppLauncher Service: Launching app: {desktop_file} (forked={forked})");
-        trace!("Using wrapper smearor-wrot: {:?}", wrapper);
-        let entry = match Entry::parse_file(desktop_file) {
-            Ok(entry) => entry,
+        trace!("AppLauncher Service: Launching app: {desktop_file} (forked={forked}, wrapper={wrapper:?})");
+
+        let command_wrapper = match (wrapper.as_ref(), self.config.smearor_wrot_path.as_ref()) {
+            (Some(wrapper), Some(smearor_wrot_path)) => {
+                let launcher_rotation = wrapper.follows_rotation.then_some(self.config.rotation).flatten();
+                Some(CommandWrapper {
+                    command: smearor_wrot_path.clone(),
+                    args: wrapper.args(launcher_rotation),
+                })
+            }
+            _ => None,
+        };
+        let rotation = match wrapper.as_ref() {
+            Some(wrapper) if wrapper.follows_rotation => self.config.rotation.map(|degrees| Rotation::from_degrees(f64::from(degrees))),
+            _ => None,
+        };
+
+        let args = StartApplicationArgs {
+            namespace: NAMESPACE.parse().ok(),
+            wrapper: command_wrapper,
+            rotation,
+            forked: Some(forked),
+            terminate_on_exit: Some(terminate_on_exit),
+            stdin: Some(StdioConfig::Null),
+            stdout: Some(StdioConfig::Null),
+            stderr: Some(StdioConfig::Null),
+            ..Default::default()
+        };
+        let config_json = match serde_json::to_string(&args) {
+            Ok(json) => json,
             Err(e) => {
-                error!("AppLauncher Service: Failed to parse desktop file {desktop_file}: {e}");
-                return Err(format!("Failed to parse desktop file {desktop_file}: {e}"));
+                error!("AppLauncher Service: Failed to serialize spawn args: {e}");
+                return Err(format!("Failed to serialize spawn args for {desktop_file}: {e}"));
             }
         };
-        let Some(exec) = entry.get("Desktop Entry", "Exec") else {
-            error!("Failed to get exec attr");
-            return Err("Desktop file has no Exec entry".to_string());
-        };
-        trace!("Exec: {:?}", exec);
-        if let Some(exec_first) = exec.first() {
-            trace!("program: {exec_first}");
-            let mut raw_args = exec_first.split(" ").into_iter().map(|arg| arg.to_string()).collect::<Vec<String>>();
-            trace!("args: {:?}", raw_args);
-            let Some(mut program) = raw_args.first().cloned() else {
-                error!("Failed to get program attr");
-                return Err("Failed to get program from Exec entry".to_string());
-            };
-            trace!("raw_args: {:?}", raw_args);
-            raw_args.remove(0);
-            trace!("AppLauncher Service: smearor_wrot_path: {:?}", self.config.smearor_wrot_path);
-            if let Some(wrapper) = wrapper {
-                if let Some(smearor_wrot_path) = &self.config.smearor_wrot_path {
-                    trace!("AppLauncher Service: Launching app {desktop_file} with wrapper");
-                    let actual_program = program.clone();
-                    program = smearor_wrot_path.clone();
 
-                    raw_args.insert(0, actual_program);
+        match zbus::block_on(self.process_manager.start_application(Label::new(desktop_file), desktop_file, &config_json)) {
+            Ok(id) => {
+                let pid = pid_of(&self.process_manager, id);
+                debug!("AppLauncher Service: Successfully spawned {desktop_file} with PID {pid} (forked={forked})");
 
-                    let launcher_rotation = if wrapper.follows_rotation
-                        && let Some(rotation) = self.config.rotation
-                    {
-                        Some(rotation)
-                    } else {
-                        None
-                    };
-                    let mut wrapper_args = wrapper.args(launcher_rotation);
-                    wrapper_args.append(&mut raw_args);
-
-                    raw_args = wrapper_args;
+                if forked {
+                    debug!("AppLauncher Service: Process PID {pid} is forked/detached, not tracking");
+                } else {
+                    self.broadcast_message_to_topic(DesktopFileStatusMessage::running(desktop_file));
                 }
             }
-            trace!("program: {program}");
-            trace!("args: {:?}", raw_args);
-            // Sanitize placeholders like %u, %F
-            let clean_args: Vec<String> = raw_args
-                .iter()
-                .map(|arg| arg.trim().to_string())
-                .filter(|arg| !arg.is_empty() && !arg.starts_with('%'))
-                .collect();
-            trace!("clean_args: {:?}", clean_args);
-            debug!("full command: {program} {}", clean_args.join(" "));
-
-            let args = StartProcessArgs {
-                command: program.clone(),
-                args: Some(clean_args),
-                forked: Some(forked),
-                terminate_on_exit: Some(terminate_on_exit),
-                stdin: Some(StdioConfig::Null),
-                stdout: Some(StdioConfig::Null),
-                stderr: Some(StdioConfig::Null),
-                ..Default::default()
-            };
-            let config_json = match serde_json::to_string(&args) {
-                Ok(json) => json,
-                Err(e) => {
-                    error!("AppLauncher Service: Failed to serialize spawn args: {e}");
-                    return Err(format!("Failed to serialize spawn args for {program}: {e}"));
-                }
-            };
-
-            match zbus::block_on(self.process_manager.start_process(desktop_file_label(desktop_file), &config_json)) {
-                Ok(id) => {
-                    let pid = pid_of(&self.process_manager, id);
-                    debug!("AppLauncher Service: Successfully spawned {} with PID {} (forked={forked})", program, pid);
-
-                    if forked {
-                        debug!("AppLauncher Service: Process PID {} is forked/detached, not tracking", pid);
-                    } else {
-                        self.broadcast_message_to_topic(DesktopFileStatusMessage::running(desktop_file));
-                    }
-                }
-                Err(e) => {
-                    error!("AppLauncher Service: Failed to spawn Command {}: {}", program, e);
-                    return Err(format!("Failed to spawn {program}: {e}"));
-                }
+            Err(e) => {
+                error!("AppLauncher Service: Failed to spawn {desktop_file}: {e}");
+                return Err(format!("Failed to spawn {desktop_file}: {e}"));
             }
         }
         Ok(())
@@ -270,64 +236,25 @@ impl AppLauncherService {
     }
 
     pub(crate) fn available_apps_snapshot(&self) -> Vec<AppInfo> {
-        let mut apps = Vec::new();
-        let mut seen = std::collections::HashSet::new();
-
-        let search_dirs: [Option<std::path::PathBuf>; 7] = [
-            Some(std::path::PathBuf::from("/usr/share/applications")),
-            Some(std::path::PathBuf::from("/usr/local/share/applications")),
-            Some(std::path::PathBuf::from("/var/lib/flatpak/exports/share/applications")),
-            Some(std::path::PathBuf::from("/var/lib/snapd/desktop/applications")),
-            dirs::data_dir().map(|d| d.join("applications")),
-            dirs::data_dir().map(|d| d.join("flatpak/exports/share/applications")),
-            dirs::data_local_dir().map(|d| d.join("applications")),
-        ];
-
-        for dir in search_dirs.into_iter().flatten() {
-            if let Ok(entries) = std::fs::read_dir(&dir) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.extension().map(|e| e == "desktop").unwrap_or(false) {
-                        let path_str = path.to_string_lossy().to_string();
-                        if seen.insert(path_str.clone()) {
-                            let fallback_name = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| path_str.clone());
-                            let info = Self::parse_desktop_metadata(&path_str, &fallback_name);
-                            apps.push(info);
-                        }
-                    }
-                }
-            }
-        }
-
-        apps.sort_by(|a, b| a.name.cmp(&b.name));
-        apps
-    }
-
-    /// Parses a `.desktop` file and extracts metadata fields.
-    fn parse_desktop_metadata(path: &str, fallback_name: &str) -> AppInfo {
-        let entry = match Entry::parse_file(path) {
-            Ok(entry) => entry,
-            Err(_) => {
-                return AppInfo {
-                    desktop_file: path.to_string(),
-                    name: fallback_name.to_string(),
-                    generic_name: None,
-                    comment: None,
-                    keywords: None,
-                    categories: None,
-                };
+        let json = match zbus::block_on(self.process_manager.list_applications()) {
+            Ok(json) => json,
+            Err(e) => {
+                error!("AppLauncher Service: Failed to list applications: {e}");
+                return Vec::new();
             }
         };
-        let first = |section: &str, attr: &str| -> Option<String> { entry.get(section, attr).and_then(|v| v.first()).map(|s| s.to_string()) };
-        let joined = |section: &str, attr: &str| -> Option<String> { entry.get(section, attr).map(|v| v.join(";")) };
-        AppInfo {
-            desktop_file: path.to_string(),
-            name: first("Desktop Entry", "Name").unwrap_or_else(|| fallback_name.to_string()),
-            generic_name: first("Desktop Entry", "GenericName"),
-            comment: first("Desktop Entry", "Comment"),
-            keywords: joined("Desktop Entry", "Keywords"),
-            categories: joined("Desktop Entry", "Categories"),
-        }
+        let applications: Vec<DesktopApplication> = serde_json::from_str(&json).unwrap_or_default();
+        applications
+            .into_iter()
+            .map(|application| AppInfo {
+                desktop_file: application.path,
+                name: application.name,
+                generic_name: application.generic_name,
+                comment: application.comment,
+                keywords: (!application.keywords.is_empty()).then(|| application.keywords.join(";")),
+                categories: (!application.categories.is_empty()).then(|| application.categories.join(";")),
+            })
+            .collect()
     }
 }
 

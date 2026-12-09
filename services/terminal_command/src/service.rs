@@ -36,8 +36,12 @@ use tracing::debug;
 use tracing::error;
 use tracing::trace;
 
-/// Label prefix isolating this service's processes inside the daemon's
-/// shared process table.
+/// Namespace isolating this service's processes inside the daemon's
+/// shared process table - the daemon registers them as
+/// `"terminal-command:<command_id>"`.
+const NAMESPACE: &str = "terminal-command";
+
+/// Label prefix of this service's registered processes.
 const LABEL_PREFIX: &str = "terminal-command:";
 
 /// Builds the daemon-facing label for a command id.
@@ -191,6 +195,7 @@ impl TerminalCommandService {
         }
 
         let args = StartProcessArgs {
+            namespace: NAMESPACE.parse().ok(),
             command: definition.command.clone(),
             args: Some(definition.args.clone()),
             env: Some(definition.env.clone()),
@@ -214,7 +219,7 @@ impl TerminalCommandService {
             }
         };
 
-        match zbus::block_on(self.process_manager.start_process(command_label(command_id), &config_json)) {
+        match zbus::block_on(self.process_manager.start_process(Label::new(command_id), &config_json)) {
             Ok(id) => {
                 let pid = pid_of(&self.process_manager, id);
                 debug!("TerminalCommand Service: Successfully spawned {} with PID {} (forked={forked})", definition.command, pid);
