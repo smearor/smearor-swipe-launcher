@@ -172,26 +172,6 @@ pub fn draw_text_centered(pixels: &mut [u8], width: u32, height: u32, text: &str
     }
 }
 
-/// Draw a horizontal progress bar at the bottom of the image.
-///
-/// `value` is a fraction in the range 0.0..=1.0.
-pub fn draw_progress_bar(pixels: &mut [u8], width: u32, height: u32, value: f32, color: Color) {
-    let bar_height = 4u32;
-    let bar_y = height.saturating_sub(bar_height + 2);
-    let fill_width = ((width as f32 * value.clamp(0.0, 1.0)) as u32).min(width);
-
-    for y in bar_y..bar_y + bar_height {
-        for x in 0..width {
-            let idx = ((y * width + x) * 4) as usize;
-            if x < fill_width {
-                pixels[idx..idx + 4].copy_from_slice(&color);
-            } else {
-                pixels[idx..idx + 4].copy_from_slice(&[color[0] / 3, color[1] / 3, color[2] / 3, 255]);
-            }
-        }
-    }
-}
-
 /// Draw a 2x2 or 3x3 icon grid within the image area.
 ///
 /// Each cell contains a Nerd Font icon. The grid columns are determined by

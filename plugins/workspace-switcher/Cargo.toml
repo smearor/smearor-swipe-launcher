@@ -24,6 +24,8 @@ smearor-model-mcp = { path = "../../model/mcp" }
 smearor-model-widget = { path = "../../model/widget" }
 smearor-personalization-model = { path = "../../model/personalization" }
 smearor-render-utils = { path = "../render-utils" }
+smearor-commons-drawing = { workspace = true }
+smearor-commons-geometry = { workspace = true }
 smearor-swipe-launcher-plugin-api = { path = "../../plugin-api" }
 tokio = { workspace = true }
 tracing = { workspace = true }

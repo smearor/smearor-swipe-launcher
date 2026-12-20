@@ -1,12 +1,17 @@
 use crate::labels::MprisLabel;
 use crate::widget::MprisView;
 use crate::widget::MprisWidget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::ProgressBar;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Pixels;
 use smearor_mpris_model::MprisPlaybackStatus;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_progress_bar;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -114,7 +119,10 @@ impl GraphicRenderer for MprisWidget {
                         if let Some(meta) = status.metadata.as_ref() {
                             if meta.length > 0 {
                                 let ratio = (status.position as f64 / meta.length as f64).clamp(0.0, 1.0) as f32;
-                                draw_progress_bar(&mut pixels, width, height, ratio, text_col);
+                                draw_specs(&mut pixels, width, height, |target| {
+                                    let bar = ProgressBar::new(Fraction::new(f64::from(ratio)), spec_color(text_col), Pixels::new(4.0f32));
+                                    let _ = target.draw_progress_bar(bar);
+                                });
 
                                 let elapsed = personalization.format_duration(status.position);
                                 let total = personalization.format_duration(meta.length);

@@ -10,15 +10,20 @@ use crate::timer_state::TimerState;
 use crate::timer_state::format_elapsed;
 use gtk4::Label;
 use gtk4::glib::MainContext;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::ProgressBar;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Pixels;
 use smearor_model_widget::AtomicWidgetConfig;
 use smearor_model_widget::WidgetUpdateMessage;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_progress_bar;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::AtomicAction;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
@@ -387,7 +392,10 @@ impl AtomicGraphicRenderer for ClockAtomicWidget {
                 if countdown.target > std::time::Duration::ZERO {
                     let remaining = countdown.current_remaining();
                     let progress = remaining.as_secs_f32() / countdown.target.as_secs_f32();
-                    draw_progress_bar(pixels, width, height, progress, text_col);
+                    draw_specs(pixels, width, height, |target| {
+                        let bar = ProgressBar::new(Fraction::new(f64::from(progress)), spec_color(text_col), Pixels::new(4.0f32));
+                        let _ = target.draw_progress_bar(bar);
+                    });
                 }
             }
         }

@@ -1,9 +1,14 @@
 use crate::widget::WorkspaceSwitcherWidget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::ProgressBar;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Pixels;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_label_text;
 use smearor_render_utils::draw_nerd_font_icon;
-use smearor_render_utils::draw_progress_bar;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::spec_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
 use tracing::debug;
@@ -50,7 +55,10 @@ impl GraphicRenderer for WorkspaceSwitcherWidget {
                 if ws_list.len() > 1 {
                     let fraction = idx as f32 / (ws_list.len() - 1) as f32;
                     let bar_color = smearor_render_utils::COLOR_TEXT;
-                    draw_progress_bar(&mut pixels, width, height, fraction, bar_color);
+                    draw_specs(&mut pixels, width, height, |target| {
+                        let bar = ProgressBar::new(Fraction::new(f64::from(fraction)), spec_color(bar_color), Pixels::new(4.0f32));
+                        let _ = target.draw_progress_bar(bar);
+                    });
                 }
             } else {
                 let main_color = self.config.text_colors.main_text_color().map(|c| c.to_rgba());
