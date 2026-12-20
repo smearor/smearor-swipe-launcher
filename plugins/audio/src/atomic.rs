@@ -4,15 +4,24 @@ use gtk4::Label;
 use smearor_audio_model::AudioCommandMessage;
 use smearor_audio_model::AudioStatusMessage;
 use smearor_audio_model::TOPIC_STATUS;
+use smearor_commons_drawing::ControlState;
+use smearor_commons_drawing::DrawControlOps;
+use smearor_commons_drawing::Orientation;
+use smearor_commons_drawing::Slider;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Rect;
+use smearor_commons_geometry::Vec2;
 use smearor_model_widget::AtomicWidgetConfig;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
+use smearor_render_utils::COLOR_STATE_OFF;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_progress_bar;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicRenderer;
@@ -283,9 +292,19 @@ impl AtomicGraphicRenderer for AudioAtomicWidget {
         let font_size = (height as f32 * 0.35).min(28.0).max(14.0);
         draw_text_centered(pixels, width, height, &pct, height as f32 * 0.40, font_size, text_col);
 
-        draw_progress_bar(pixels, width, height, if is_muted { 0.0 } else { volume }, text_col);
-
-        true
+        let level = if is_muted { 0.0 } else { volume };
+        draw_specs(pixels, width, height, |target| {
+            let bounds = Rect::new(Vec2::new(6.0, height as f64 - 16.0), Vec2::new(width as f64 - 12.0, 12.0));
+            let slider = Slider::new(
+                bounds,
+                Orientation::Horizontal,
+                Fraction::new(f64::from(level)),
+                ControlState::Normal,
+                spec_color(text_col),
+                spec_color(COLOR_STATE_OFF),
+            );
+            let _ = target.draw_slider(slider);
+        })
     }
 }
 

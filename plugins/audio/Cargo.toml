@@ -25,6 +25,9 @@ smearor-model-widget = { path = "../../model/widget" }
 smearor-personalization-model = { path = "../../model/personalization" }
 smearor-render-utils = { path = "../render-utils" }
 smearor-audio-model = { path = "../../model/audio" }
+smearor-commons-buffer = { workspace = true }
+smearor-commons-drawing = { workspace = true }
+smearor-commons-geometry = { workspace = true }
 smearor-swipe-launcher-plugin-api = { path = "../../plugin-api" }
 thiserror = { workspace = true }
 tokio = { workspace = true }

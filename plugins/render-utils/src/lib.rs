@@ -11,6 +11,7 @@ mod fonts;
 pub mod colors;
 pub mod drawing;
 pub mod html;
+pub mod spec;
 
 mod icons;
 
@@ -21,3 +22,4 @@ pub use fonts::nerd_font;
 pub use icons::CodePoint;
 pub use icons::IconName;
 pub use icons::resolve_codepoint;
+pub use spec::*;

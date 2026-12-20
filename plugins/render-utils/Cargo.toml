@@ -12,6 +12,9 @@ image = { workspace = true }
 imageproc = { workspace = true }
 nerd-fonts-rs = { workspace = true, features = ["render", "embed-fonts"] }
 resvg = { workspace = true }
+smearor-commons-buffer = { workspace = true }
+smearor-commons-color = { workspace = true }
+smearor-commons-drawing = { workspace = true }
 smearor-commons-font = { workspace = true }
 smearor-commons-geometry = { workspace = true }
 tracing = { workspace = true }
