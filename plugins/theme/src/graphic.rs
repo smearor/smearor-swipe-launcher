@@ -1,11 +1,13 @@
 use crate::labels::ThemeLabels;
 use crate::widget::ThemeWidget;
 use crate::widget::render_view;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Pixels;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_text_centered;
+use smearor_render_utils::draw_status_tile;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::status_tile;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -36,28 +38,23 @@ impl GraphicRenderer for ThemeWidget {
 
         let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f1c5}');
         let icon_size = (width.min(height) as f32 * 0.5).min(36.0);
-        draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
-
-        if !self.config.icon.icon_only() {
-            draw_text_centered(
-                &mut pixels,
-                width,
-                height,
-                &view_data.main_text,
-                height as f32 * 0.72,
-                (height as f32 * 0.2).min(14.0).max(8.0),
-                text_col,
-            );
-            draw_text_centered(
-                &mut pixels,
-                width,
-                height,
-                &view_data.info_text,
-                height as f32 * 0.88,
-                (height as f32 * 0.16).min(12.0).max(7.0),
-                text_col,
-            );
+        let mut tile = if self.config.icon.icon_only() {
+            status_tile(width, height, icon_char, Some(icon_col), ("", text_col), ("", text_col))
+        } else {
+            let mut t = status_tile(width, height, icon_char, Some(icon_col), (&view_data.main_text, text_col), (&view_data.info_text, text_col));
+            if let Some(main) = t.lines.get_mut(0) {
+                main.size = Some(Pixels::new((height as f32 * 0.2).clamp(8.0, 14.0)));
+            }
+            if let Some(info) = t.lines.get_mut(1) {
+                info.size = Some(Pixels::new((height as f32 * 0.16).clamp(7.0, 12.0)));
+                info.anchor = Some(Fraction::new(0.88));
+            }
+            t
+        };
+        if let Some(ref mut icon) = tile.icon {
+            icon.size = Some(Pixels::new(icon_size));
         }
+        draw_status_tile(&mut pixels, width, height, tile);
 
         FfiGraphic::from_pixels(width, height, pixels)
     }

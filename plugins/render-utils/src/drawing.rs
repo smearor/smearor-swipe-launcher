@@ -1,17 +1,19 @@
 use crate::colors::Color;
 use crate::fonts::label_font;
 use crate::fonts::nerd_font;
-use ab_glyph::Font;
-use ab_glyph::FontVec;
-use ab_glyph::Glyph;
-use ab_glyph::PxScale;
-use ab_glyph::ScaleFont;
-use smearor_commons_font::centered_glyph;
-use smearor_commons_font::glyph_fit_scale;
-use smearor_commons_font::truncate_text_to_width;
+use crate::spec::draw_specs;
+use crate::spec::spec_color;
+use smearor_commons_drawing::Codepoint;
+use smearor_commons_drawing::DrawIconOps;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::DrawTextOps;
+use smearor_commons_drawing::Icon;
+use smearor_commons_drawing::StatusTile;
+use smearor_commons_drawing::TileIcon;
+use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::Vec2;
-use tracing::debug;
 
 /// Fill the entire pixel buffer with a solid background color.
 pub fn fill_background(pixels: &mut [u8], width: u32, height: u32, color: Color) {
@@ -28,55 +30,17 @@ pub fn fill_background(pixels: &mut [u8], width: u32, height: u32, color: Color)
 /// The icon name is resolved to a Nerd Font codepoint via [`crate::icons::resolve_codepoint`].
 /// If the font or icon is unavailable, a circular placeholder is drawn instead.
 pub fn draw_nerd_font_icon(pixels: &mut [u8], width: u32, height: u32, icon_name: &str, is_active: bool, icon_color: Option<Color>) {
-    let font = match nerd_font() {
-        Some(f) => f,
-        None => {
-            debug!("render-utils: Nerd Font not available, drawing placeholder");
-            draw_icon_placeholder(pixels, width, height, is_active);
-            return;
-        }
-    };
-
-    let codepoint = match crate::icons::resolve_codepoint(icon_name) {
-        Some(c) => c,
-        None => {
-            debug!("render-utils: unknown icon name '{}', drawing placeholder", icon_name);
-            draw_icon_placeholder(pixels, width, height, is_active);
-            return;
-        }
-    };
-
-    let color = icon_color.unwrap_or_else(|| crate::colors::text_color(is_active));
-
-    let icon_size = (width.min(height) as f32 * 0.6).min(48.0);
-    let glyph_id = font.glyph_id(codepoint);
-    let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
-    let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(width as f32 / 2.0, height as f32 * 0.4));
-
-    draw_glyph(pixels, width, height, font, &glyph, color);
+    draw_specs(pixels, width, height, |target| {
+        let icon = Icon::new(nerd_font(), icon_name, is_active, &crate::icons::resolve_codepoint, icon_color.map(spec_color));
+        let _ = target.draw_icon(icon);
+    });
 }
 
 /// Draw a simple circular placeholder when the font or icon is unavailable.
 pub fn draw_icon_placeholder(pixels: &mut [u8], width: u32, height: u32, is_active: bool) {
-    let center_x = width / 2;
-    let center_y = width / 2;
-    let radius = (width.min(height) / 3).max(8);
-    let color = crate::colors::text_color(is_active);
-
-    let cx = center_x as i32;
-    let cy = (center_y as i32) - (height as i32 / 6);
-    let r = radius as i32;
-
-    for y in 0..height as i32 {
-        for x in 0..width as i32 {
-            let dx = x - cx;
-            let dy = y - cy;
-            if dx * dx + dy * dy <= r * r {
-                let idx = ((y as u32 * width + x as u32) * 4) as usize;
-                pixels[idx..idx + 4].copy_from_slice(&color);
-            }
-        }
-    }
+    draw_specs(pixels, width, height, |target| {
+        let _ = target.draw_icon_placeholder(is_active, None);
+    });
 }
 
 /// Draw a text label at the bottom of the image using the label font.
@@ -84,44 +48,10 @@ pub fn draw_icon_placeholder(pixels: &mut [u8], width: u32, height: u32, is_acti
 /// Falls back to the Nerd Font if the label font is unavailable, and to
 /// a bitmap renderer if no font is available.
 pub fn draw_label_text(pixels: &mut [u8], width: u32, height: u32, text: &str, is_active: bool, text_color_override: Option<Color>) {
-    let font = match label_font() {
-        Some(f) => f,
-        None => {
-            debug!("render-utils: label font not available, trying Nerd Font");
-            match nerd_font() {
-                Some(f) => f,
-                None => {
-                    debug!("render-utils: no font available for label, using bitmap fallback");
-                    draw_text_bitmap(pixels, width, height, text, is_active);
-                    return;
-                }
-            }
-        }
-    };
-
-    let color = text_color_override.unwrap_or_else(|| crate::colors::text_color(is_active));
-
-    let font_size = (height as f32 * 0.22).min(16.0).max(8.0);
-    let scale = PxScale::from(font_size);
-    let scaled_font = font.as_scaled(scale);
-
-    let max_width = Pixels::new(width as f32 * 0.9);
-    let truncated = truncate_text_to_width(text, &scaled_font, max_width);
-    if truncated.is_empty() {
-        return;
-    }
-
-    let total_width: f32 = truncated.chars().map(|c| scaled_font.h_advance(font.glyph_id(c))).sum();
-    let start_x = ((width as f32 - total_width) / 2.0).max(0.0);
-    let baseline = height as f32 * 0.88;
-
-    let mut pen_x = start_x;
-    for ch in truncated.chars() {
-        let glyph_id = font.glyph_id(ch);
-        let glyph: Glyph = glyph_id.with_scale_and_position(scale, ab_glyph::point(pen_x, baseline));
-        draw_glyph(pixels, width, height, font, &glyph, color);
-        pen_x += scaled_font.h_advance(glyph_id);
-    }
+    let font = label_font().or_else(nerd_font);
+    draw_specs(pixels, width, height, |target| {
+        let _ = target.draw_label(font, text, is_active, text_color_override.map(spec_color));
+    });
 }
 
 /// Draw a Nerd Font icon by its Unicode codepoint at a custom position and size.
@@ -129,140 +59,48 @@ pub fn draw_label_text(pixels: &mut [u8], width: u32, height: u32, text: &str, i
 /// Unlike `draw_nerd_font_icon`, this function takes a codepoint directly
 /// and allows custom positioning and scaling.
 pub fn draw_nerd_font_codepoint(pixels: &mut [u8], width: u32, height: u32, codepoint: char, center_x: f32, center_y: f32, icon_size: f32, color: Color) {
-    let font = match nerd_font() {
-        Some(f) => f,
-        None => return,
-    };
-
-    let glyph_id = font.glyph_id(codepoint);
-    let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
-    let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(center_x, center_y));
-    draw_glyph(pixels, width, height, font, &glyph, color);
+    let Some(font) = nerd_font() else { return };
+    draw_specs(pixels, width, height, |target| {
+        let spec = Codepoint::new(font, codepoint, Vec2::new(center_x, center_y), Pixels::new(icon_size), color);
+        let _ = target.draw_codepoint(spec);
+    });
 }
 
 /// Draw text centered horizontally at a given y-baseline with a configurable font size.
 ///
 /// Uses the label font (JetBrains Mono) and falls back to the Nerd Font.
 pub fn draw_text_centered(pixels: &mut [u8], width: u32, height: u32, text: &str, baseline_y: f32, font_size: f32, color: Color) {
-    let font = match label_font().or_else(nerd_font) {
-        Some(f) => f,
-        None => {
-            draw_text_bitmap(pixels, width, height, text, false);
-            return;
-        }
-    };
-
-    let scale = PxScale::from(font_size);
-    let scaled_font = font.as_scaled(scale);
-    let max_width = Pixels::new(width as f32 * 0.9);
-    let truncated = truncate_text_to_width(text, &scaled_font, max_width);
-    if truncated.is_empty() {
-        return;
-    }
-
-    let total_width: f32 = truncated.chars().map(|c| scaled_font.h_advance(font.glyph_id(c))).sum();
-    let start_x = ((width as f32 - total_width) / 2.0).max(0.0);
-
-    let mut pen_x = start_x;
-    for ch in truncated.chars() {
-        let glyph_id = font.glyph_id(ch);
-        let glyph: Glyph = glyph_id.with_scale_and_position(scale, ab_glyph::point(pen_x, baseline_y));
-        draw_glyph(pixels, width, height, font, &glyph, color);
-        pen_x += scaled_font.h_advance(glyph_id);
-    }
+    let font = label_font().or_else(nerd_font);
+    draw_specs(pixels, width, height, |target| {
+        let _ = target.draw_text_centered(font, text, Pixels::new(baseline_y), Pixels::new(font_size), spec_color(color));
+    });
 }
 
-/// Draw a 2x2 or 3x3 icon grid within the image area.
+/// Draw a [`StatusTile`] spec into the pixel buffer — the status-button
+/// composition of icon slot over main line over info line.
 ///
-/// Each cell contains a Nerd Font icon. The grid columns are determined by
-/// `grid_cols` (typically 2 or 3). Icons are resolved via the caller-provided
-/// resolver function.
-pub fn draw_icon_grid(pixels: &mut [u8], width: u32, height: u32, icons: &[&str], grid_cols: u32, is_active: bool) {
-    let font = match nerd_font() {
-        Some(f) => f,
-        None => return,
-    };
-
-    let rows = ((icons.len() as u32 + grid_cols - 1) / grid_cols).max(1);
-    let cell_w = width / grid_cols;
-    let cell_h = height / rows;
-    let icon_size = (cell_w.min(cell_h) as f32 * 0.6).min(24.0);
-    let color = crate::colors::text_color(is_active);
-
-    for (i, icon_name) in icons.iter().enumerate() {
-        let col = i as u32 % grid_cols;
-        let row = i as u32 / grid_cols;
-        let codepoint = match crate::icons::resolve_codepoint(icon_name) {
-            Some(c) => c,
-            None => continue,
-        };
-        let glyph_id = font.glyph_id(codepoint);
-        let scale = PxScale::from(glyph_fit_scale(font, glyph_id, Pixels::new(icon_size)).as_raw());
-        let center_x = col * cell_w + cell_w / 2;
-        let center_y = row * cell_h + cell_h / 2;
-        let glyph = centered_glyph(font, glyph_id, scale, Vec2::new(center_x as f32, center_y as f32));
-        draw_glyph(pixels, width, height, font, &glyph, color);
-    }
+/// Returns `false` when `pixels` is malformed for `width` x `height` RGBA.
+pub fn draw_status_tile(pixels: &mut [u8], width: u32, height: u32, tile: StatusTile<'_>) -> bool {
+    draw_specs(pixels, width, height, |target| {
+        let _ = target.draw_status_tile(tile);
+    })
 }
 
-/// Rasterize a single glyph and blend it into the pixel buffer.
-pub fn draw_glyph(pixels: &mut [u8], width: u32, height: u32, font: &FontVec, glyph: &Glyph, color: Color) {
-    if let Some(outlined) = font.outline_glyph(glyph.clone()) {
-        let bounds = outlined.px_bounds();
-        let px_start_x = bounds.min.x.max(0.0) as u32;
-        let px_start_y = bounds.min.y.max(0.0) as u32;
-
-        outlined.draw(|gx, gy, coverage| {
-            let x = px_start_x + gx;
-            let y = px_start_y + gy;
-            if x < width && y < height {
-                let idx = ((y * width + x) * 4) as usize;
-                let alpha = (coverage * color[3] as f32) as u8;
-                let bg_r = pixels[idx];
-                let bg_g = pixels[idx + 1];
-                let bg_b = pixels[idx + 2];
-                let bg_a = pixels[idx + 3] as f32 / 255.0;
-                let src_a = alpha as f32 / 255.0;
-                let out_a = src_a + bg_a * (1.0 - src_a);
-                if out_a > 0.0 {
-                    pixels[idx] = ((color[0] as f32 * src_a + bg_r as f32 * bg_a * (1.0 - src_a)) / out_a) as u8;
-                    pixels[idx + 1] = ((color[1] as f32 * src_a + bg_g as f32 * bg_a * (1.0 - src_a)) / out_a) as u8;
-                    pixels[idx + 2] = ((color[2] as f32 * src_a + bg_b as f32 * bg_a * (1.0 - src_a)) / out_a) as u8;
-                    pixels[idx + 3] = (out_a * 255.0) as u8;
-                }
-            }
-        });
-    }
-}
-
-/// Fallback bitmap text rendering when no font is available.
-pub fn draw_text_bitmap(pixels: &mut [u8], width: u32, height: u32, text: &str, is_active: bool) {
-    let color = crate::colors::text_color(is_active);
-    let char_width = 6u32;
-    let char_height = 8u32;
-    let max_chars = (width / char_width).max(1) as usize;
-    let truncated: String = text.chars().take(max_chars).collect();
-    let text_width = truncated.len() as u32 * char_width;
-    let start_x = (width.saturating_sub(text_width)) / 2;
-    let start_y = height.saturating_sub(char_height + 4);
-
-    for (char_idx, ch) in truncated.chars().enumerate() {
-        let px = start_x + char_idx as u32 * char_width;
-        let glyph = simple_glyph(ch);
-        for gy in 0..char_height {
-            for gx in 0..char_width {
-                let bit = (glyph >> ((char_height - 1 - gy) * char_width + (char_width - 1 - gx))) & 1;
-                if bit == 1 {
-                    let x = px + gx;
-                    let y = start_y + gy;
-                    if x < width && y < height {
-                        let idx = ((y * width + x) * 4) as usize;
-                        pixels[idx..idx + 4].copy_from_slice(&color);
-                    }
-                }
-            }
-        }
-    }
+/// Build the [`StatusTile`] for the shared status-button idiom:
+/// `icon_char` over `main_text` over `info_text`, fonts and layout
+/// defaults resolved here — plugins supply only content and colors.
+pub fn status_tile<'a>(width: u32, height: u32, icon_char: char, icon_color: Option<Color>, main: (&'a str, Color), info: (&'a str, Color)) -> StatusTile<'a> {
+    let text_font = label_font().or_else(nerd_font);
+    let mut icon = TileIcon::new(icon_char);
+    icon.font = nerd_font();
+    icon.color = icon_color.map(spec_color);
+    let mut main_slot = TileText::new(main.0, spec_color(main.1));
+    main_slot.font = text_font;
+    let mut info_slot = TileText::new(info.0, spec_color(info.1));
+    info_slot.font = text_font;
+    StatusTile::new(Rect::new(Vec2::<Pixels>::new(0.0, 0.0), Vec2::<Pixels>::new(width as f64, height as f64)))
+        .with_icon(icon)
+        .with_lines([main_slot, info_slot])
 }
 
 /// Load an image file (PNG, JPEG, or SVG) and draw it centered onto the pixel buffer.
@@ -465,28 +303,4 @@ pub fn load_svg(image_path: &str, target_width: u32, target_height: u32) -> Opti
     resvg::render(&tree, transform, &mut pixmap.as_mut());
     let data = pixmap.take();
     image::RgbaImage::from_raw(target_width, target_height, data)
-}
-
-/// Simple 8x6 bitmap glyph for fallback text rendering.
-fn simple_glyph(ch: char) -> u64 {
-    let bitmap: u64 = match ch {
-        '0' => 0x3c42_4242_4242_3c00,
-        '1' => 0x1818_1818_1818_1800,
-        '2' => 0x3c42_020c_3040_7e00,
-        '3' => 0x7e02_0c02_4242_3c00,
-        '4' => 0x0c14_2444_7e04_0400,
-        '5' => 0x7e40_7c02_4242_3c00,
-        '6' => 0x3c40_7c42_4242_3c00,
-        '7' => 0x7e02_0408_1010_1000,
-        '8' => 0x3c42_423c_4242_3c00,
-        '9' => 0x3c42_4242_3e02_3c00,
-        'A'..='Z' | 'a'..='z' => 0x1800_3c3c_7e7e_1800,
-        ' ' => 0x0000_0000_0000_0000,
-        '-' => 0x0000_0000_7e00_0000,
-        ':' => 0x1800_0000_1800_0000,
-        '.' => 0x0000_0000_0300_0000,
-        '%' => 0x0000_0000_0000_0000,
-        _ => 0x7e7e_7e7e_7e7e_7e00,
-    };
-    bitmap
 }

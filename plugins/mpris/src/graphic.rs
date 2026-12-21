@@ -146,3 +146,42 @@ impl GraphicRenderer for MprisWidget {
         FfiGraphic::from_pixels(width, height, pixels)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widget::MprisView;
+    use crate::widget::MprisWidget;
+    use smearor_mpris_model::MprisStatusMessage;
+    use smearor_mpris_model::MprisTrackMetadata;
+    use smearor_swipe_launcher_plugin_api::PluginConfig;
+    use std::str::FromStr;
+
+    /// Dumps the real `MprisWidget` button — an injected mid-track
+    /// status renders icon + texts + the `ProgressBar` spec strip.
+    /// `cargo test -p smearor-mpris-widget dump -- --ignored`
+    /// writes /tmp/mpris_button.png.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let config = PluginConfig::from_str(r#"{"widget":"mpris"}"#).unwrap();
+        let widget = MprisWidget::new(config, None).unwrap();
+        *widget.current_view.borrow_mut() = MprisView::Expanded;
+        let metadata = MprisTrackMetadata {
+            title: "Midnight Drive".into(),
+            artist: "Test Runner".into(),
+            length: 240_000_000,
+            ..Default::default()
+        };
+        *widget.last_status.borrow_mut() = Some(MprisStatusMessage {
+            has_player: true,
+            playback_status: MprisPlaybackStatus::Playing,
+            metadata: stabby::option::Option::Some(metadata),
+            position: 120_000_000,
+            ..Default::default()
+        });
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/mpris_button.png").unwrap();
+    }
+}

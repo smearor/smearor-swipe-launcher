@@ -69,3 +69,35 @@ impl GraphicRenderer for WorkspaceSwitcherWidget {
         FfiGraphic::from_pixels(width, height, pixels)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smearor_model_compositor::WorkspaceInfo;
+    use smearor_swipe_launcher_plugin_api::PluginConfig;
+    use std::str::FromStr;
+
+    /// Dumps a real `WorkspaceSwitcherWidget` button — an injected
+    /// five-workspace list at index 2 renders icon + label + the
+    /// `ProgressBar` spec strip at the 2/(5-1) fraction.
+    /// `cargo test -p smearor-workspace-switcher dump -- --ignored`
+    /// writes /tmp/workspace_switcher.png.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let config = PluginConfig::from_str(r#"{"widget":"workspace_switcher"}"#).unwrap();
+        let widget = WorkspaceSwitcherWidget::new(config, None).unwrap();
+        *widget.workspaces.borrow_mut() = (1..=5)
+            .map(|index| WorkspaceInfo {
+                workspace_id: index,
+                workspace_name: index.to_string().into(),
+                monitor_index: 0,
+                is_active: index == 3,
+            })
+            .collect();
+        *widget.current_view.borrow_mut() = 2;
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/workspace_switcher.png").unwrap();
+    }
+}

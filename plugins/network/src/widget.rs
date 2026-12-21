@@ -604,7 +604,7 @@ fn wifi_signal_icon_name(signal: u8, config: &NetworkWidgetConfig) -> String {
     }
 }
 
-fn find_interface<'a>(status: &'a NetworkStatusMessage, iface_type: NetworkInterfaceType) -> Option<&'a smearor_network_model::InterfaceStatus> {
+pub(crate) fn find_interface<'a>(status: &'a NetworkStatusMessage, iface_type: NetworkInterfaceType) -> Option<&'a smearor_network_model::InterfaceStatus> {
     status.interfaces.iter().find(|iface| iface.interface_type == iface_type)
 }
 

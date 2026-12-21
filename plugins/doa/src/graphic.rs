@@ -1,9 +1,10 @@
 use crate::labels::DoaLabel;
 use crate::widget::DoaWidget;
+use smearor_commons_geometry::Pixels;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_text_centered;
+use smearor_render_utils::draw_status_tile;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::status_tile;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -38,28 +39,11 @@ impl GraphicRenderer for DoaWidget {
 
         let icon_char = nerd_icon_char(&icon_name);
         let icon_size = (width.min(height) as f32 * 0.5).min(40.0);
-        draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
-
-        draw_text_centered(
-            &mut pixels,
-            width,
-            height,
-            &main_text,
-            height as f32 * 0.72,
-            (height as f32 * 0.22).min(16.0).max(10.0),
-            text_col,
-        );
-        if !info_text.is_empty() {
-            draw_text_centered(
-                &mut pixels,
-                width,
-                height,
-                &info_text,
-                height as f32 * 0.92,
-                (height as f32 * 0.16).min(12.0).max(8.0),
-                info_text_col,
-            );
+        let mut tile = status_tile(width, height, icon_char, Some(icon_col), (&main_text, text_col), (&info_text, info_text_col));
+        if let Some(ref mut icon) = tile.icon {
+            icon.size = Some(Pixels::new(icon_size));
         }
+        draw_status_tile(&mut pixels, width, height, tile);
 
         FfiGraphic::from_pixels(width, height, pixels)
     }

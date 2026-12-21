@@ -90,12 +90,18 @@ mod png_debug {
     use smearor_commons_drawing::ControlState;
     use smearor_commons_drawing::Dial;
     use smearor_commons_drawing::DrawControlOps;
+    use smearor_commons_drawing::DrawIconOps;
+    use smearor_commons_drawing::IconGrid;
     use smearor_commons_drawing::Orientation;
     use smearor_commons_drawing::Slider;
+    use smearor_commons_drawing::StatusTile;
+    use smearor_commons_drawing::TileIcon;
+    use smearor_commons_drawing::TileText;
     use smearor_commons_drawing::Wheel;
     use smearor_commons_geometry::Arc;
     use smearor_commons_geometry::Circle;
     use smearor_commons_geometry::Fraction;
+    use smearor_commons_geometry::Grid;
     use smearor_commons_geometry::Rect;
     use smearor_commons_geometry::RotationRad;
     use smearor_commons_geometry::Vec2;
@@ -146,5 +152,65 @@ mod png_debug {
         });
         let img: image::RgbaImage = image::ImageBuffer::from_raw(width, height, pixels).unwrap();
         img.save("/tmp/spec_controls.png").unwrap();
+
+        // The render-utils helper adapters on a second sheet: each
+        // helper owns a full canvas (no sub-rect drawing), so the
+        // cells are rendered separately and blitted into the sheet.
+        let mut helpers = vec![30u8; (width * height * 4) as usize];
+        for i in (0..helpers.len()).step_by(4) {
+            helpers[i + 1] = 30;
+            helpers[i + 2] = 30;
+            helpers[i + 3] = 255;
+        }
+        let cell = |w: u32, h: u32| vec![30u8; (w * h * 4) as usize];
+        let blit = |sheet: &mut [u8], cell: &[u8], cw: u32, ch: u32, ox: u32, oy: u32| {
+            for y in 0..ch {
+                for x in 0..cw {
+                    let src = ((y * cw + x) * 4) as usize;
+                    let dst = (((oy + y) * width + ox + x) * 4) as usize;
+                    sheet[dst..dst + 4].copy_from_slice(&cell[src..src + 4]);
+                }
+            }
+        };
+
+        let mut c1 = cell(72, 72);
+        crate::drawing::draw_nerd_font_icon(&mut c1, 72, 72, "nf-md-monitor", false, None);
+        blit(&mut helpers, &c1, 72, 72, 0, 0);
+
+        let mut c2 = cell(72, 72);
+        crate::drawing::draw_nerd_font_codepoint(&mut c2, 72, 72, '\u{f0f3}', 36.0, 25.0, 30.0, [240, 240, 240, 255]);
+        crate::drawing::draw_text_centered(&mut c2, 72, 72, "72", 58.0, 14.0, [240, 240, 240, 255]);
+        blit(&mut helpers, &c2, 72, 72, 80, 0);
+
+        let mut c3 = cell(150, 150);
+        let icons: [&str; 4] = ["nf-md-power", "nf-md-restart", "nf-md-sleep", "nf-md-logout"];
+        draw_specs(&mut c3, 150, 150, |target| {
+            let font = crate::nerd_font().unwrap();
+            let _ = target.draw_icon_grid(IconGrid::new(font, &icons, Grid::new(2, 2), false, &crate::icons::resolve_codepoint));
+        });
+        blit(&mut helpers, &c3, 150, 150, 160, 0);
+
+        let mut c4 = cell(72, 72);
+        crate::drawing::draw_icon_placeholder(&mut c4, 72, 72, false);
+        blit(&mut helpers, &c4, 72, 72, 320, 0);
+
+        crate::drawing::draw_text_centered(&mut helpers, width, height, "centered text", 100.0, 14.0, [240, 240, 240, 255]);
+        crate::drawing::draw_label_text(&mut helpers, width, height, "label text", false, Some([100, 180, 255, 255]));
+
+        crate::drawing::draw_status_tile(
+            &mut helpers,
+            width,
+            height,
+            StatusTile::new(Rect::new(Vec2::new(80.0, 74.0), Vec2::new(72.0, 72.0)))
+                .with_icon(
+                    TileIcon::new('\u{f0f3}')
+                        .with_font(crate::fonts::nerd_font().unwrap())
+                        .with_color(Color::<f64>::new(0.4, 0.7, 1.0)),
+                )
+                .with_line(TileText::new("3", spec_color([240, 240, 240, 255])).with_font(crate::fonts::label_font().unwrap()))
+                .with_line(TileText::new("desk", spec_color([160, 160, 160, 255])).with_font(crate::fonts::label_font().unwrap())),
+        );
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(width, height, helpers).unwrap();
+        img.save("/tmp/spec_helpers.png").unwrap();
     }
 }

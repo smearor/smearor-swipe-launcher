@@ -1,11 +1,12 @@
 use crate::widget::WeatherWidget;
 use crate::widget::render_view;
+use smearor_commons_geometry::Pixels;
 use smearor_render_utils::Color;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_text_centered;
+use smearor_render_utils::draw_status_tile;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::status_tile;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -63,33 +64,18 @@ impl GraphicRenderer for WeatherWidget {
         // Icon size from config, clamped to reasonable bounds for the button dimensions.
         let icon_size = self.config.icon_config.icon_size() as f32;
         let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f07b}');
-        draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
-
-        // Temperature text in the middle.
-        if !view_data.main_text.is_empty() {
-            draw_text_centered(
-                &mut pixels,
-                width,
-                height,
-                &view_data.main_text,
-                height as f32 * 0.72,
-                (height as f32 * 0.22).min(16.0).max(10.0),
-                text_col,
-            );
+        let mut tile = status_tile(
+            width,
+            height,
+            icon_char,
+            Some(icon_col),
+            (&view_data.main_text, text_col),
+            (&view_data.info_text, info_text_col),
+        );
+        if let Some(ref mut icon) = tile.icon {
+            icon.size = Some(Pixels::new(icon_size));
         }
-
-        // Info text at the bottom.
-        if !view_data.info_text.is_empty() {
-            draw_text_centered(
-                &mut pixels,
-                width,
-                height,
-                &view_data.info_text,
-                height as f32 * 0.92,
-                (height as f32 * 0.16).min(12.0).max(8.0),
-                info_text_col,
-            );
-        }
+        draw_status_tile(&mut pixels, width, height, tile);
 
         FfiGraphic::from_pixels(width, height, pixels)
     }

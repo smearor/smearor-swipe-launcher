@@ -1,15 +1,27 @@
 use crate::labels::PowerLabel;
 use crate::widget::PowerWidget;
 use crate::widget::WidgetView;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::TileCell;
+use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileIcon;
+use smearor_commons_drawing::TileText;
+use smearor_commons_geometry::Grid;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
+use smearor_commons_geometry::Vec2;
 use smearor_power_model::PowerAction;
 use smearor_power_model::power_action_icon;
 use smearor_power_model::power_action_icon_unicode;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_icon_grid;
 use smearor_render_utils::draw_nerd_font_codepoint;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::label_font;
+use smearor_render_utils::nerd_font;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -91,22 +103,27 @@ fn render_confirm(pixels: &mut [u8], width: u32, height: u32, widget: &PowerWidg
     fill_background(pixels, width, height, bg);
 
     let confirm_actions = widget.confirm_actions();
-    let icon_names: Vec<String> = confirm_actions.iter().map(|a| power_action_icon(a).to_string()).collect();
-    let icon_refs: Vec<&str> = icon_names.iter().map(|s| s.as_str()).collect();
-
-    draw_icon_grid(pixels, width, height, &icon_refs, 2, false);
-
     let text_col = text_color(false);
     let labels: Vec<String> = confirm_actions.iter().map(|a| PowerLabel::from_action(a, *locale)).collect();
-    let rows = ((confirm_actions.len() + 1) / 2).max(1);
-    let cell_h = height / rows as u32;
-    for (i, label) in labels.iter().enumerate() {
-        let col = i as u32 % 2;
-        let row = i as u32 / 2;
-        let _center_x = col * (width / 2) + (width / 2) / 2;
-        let baseline_y = (row * cell_h) as f32 + cell_h as f32 * 0.85;
-        draw_text_centered(pixels, width, height, label, baseline_y, (cell_h as f32 * 0.25).min(12.0).max(8.0), text_col);
-    }
+    let cells: Vec<TileCell> = confirm_actions
+        .iter()
+        .zip(labels.iter())
+        .map(|(action, label)| {
+            let codepoint =
+                resolve_codepoint(power_action_icon(action)).unwrap_or_else(|| power_action_icon_unicode(action).chars().next().unwrap_or('\u{f0425}'));
+            let mut icon = TileIcon::new(codepoint);
+            icon.font = nerd_font();
+            let mut text = TileText::new(label.as_str(), spec_color(text_col));
+            text.font = label_font().or_else(nerd_font);
+            TileCell::Stack { icon, text }
+        })
+        .collect();
+    let rows = ((confirm_actions.len() + 1) / 2).max(1) as u32;
+    let bounds = Rect::new(Vec2::<Pixels>::new(0.0, 0.0), Vec2::<Pixels>::new(width as f64, height as f64));
+    let tile_grid = TileGrid::new(bounds, Grid::new(2, rows)).with_cells(&cells);
+    draw_specs(pixels, width, height, |target| {
+        let _ = target.draw_tile_grid(tile_grid);
+    });
 }
 
 impl PowerLabel {
@@ -122,5 +139,29 @@ impl PowerLabel {
             PowerAction::RebootToFirmware => PowerLabel::Firmware.localized_label(locale),
             PowerAction::Cancel => PowerLabel::Cancel.localized_label(locale),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widget::PowerWidget;
+    use smearor_swipe_launcher_plugin_api::PluginConfig;
+    use std::str::FromStr;
+
+    /// Headless visual check of the confirm view: renders the real
+    /// widget's `render_graphic` with four enabled actions into a PNG.
+    /// Ignored by default — run `cargo test -p smearor-power-widget
+    /// dump -- --ignored`; writes /tmp/power_confirm.png.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let config = PluginConfig::from_str(r#"{"widget":"power"}"#).unwrap();
+        let widget = PowerWidget::new(config, None).unwrap();
+        *widget.enabled_actions.borrow_mut() = vec![PowerAction::Shutdown, PowerAction::Reboot, PowerAction::Suspend, PowerAction::Lock];
+        *widget.widget_view.borrow_mut() = WidgetView::Confirm;
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/power_confirm.png").unwrap();
     }
 }

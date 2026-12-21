@@ -23,12 +23,17 @@ smearor-model-mcp = { path = "../../model/mcp" }
 smearor-model-widget = { path = "../../model/widget" }
 smearor-notifications-model = { path = "../../model/notifications" }
 smearor-personalization-model = { path = "../../model/personalization" }
+smearor-commons-drawing = { workspace = true }
+smearor-commons-geometry = { workspace = true }
 smearor-render-utils = { path = "../render-utils" }
 smearor-swipe-launcher-plugin-api = { path = "../../plugin-api" }
 stabby = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
 
 [package.metadata.deb]
 name = "smearor-plugin-notifications"

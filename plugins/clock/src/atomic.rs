@@ -467,3 +467,31 @@ impl MessageHandler<FfiEnvelopePayload<PersonalizationStatusMessage>> for ClockA
         self.broadcast_widget_update();
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::countdown_state::CountdownStatus;
+
+    /// Dumps a real `ClockAtomicWidget` countdown button — an injected
+    /// paused countdown renders the MM:SS text plus the `ProgressBar`
+    /// spec strip at the remaining/target fraction.
+    /// `cargo test -p smearor-clock-widget dump -- --ignored`
+    /// writes /tmp/clock_countdown.png.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let config = PluginConfig::from_str(r#"{"widget":"clock_countdown","span_group":"dump_test"}"#).unwrap();
+        let widget = ClockAtomicWidget::new(config, None).unwrap();
+        *widget.shared_state.lock().unwrap() = SpanGroupState::Countdown(CountdownState {
+            status: CountdownStatus::Paused,
+            target: Duration::from_secs(240),
+            remaining: Duration::from_secs(60),
+            last_start: None,
+        });
+        let mut pixels = vec![0u8; 72 * 72 * 4];
+        assert!(widget.render_graphic(&mut pixels, 72, 72));
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(72, 72, pixels).unwrap();
+        img.save("/tmp/clock_countdown.png").unwrap();
+    }
+}

@@ -8,12 +8,21 @@ use crate::multi_widget::render_view as render_multi_view;
 use crate::network::widget::NetworkWidget;
 use crate::temperature::widget::TemperatureWidget;
 use crate::uptime::widget::UptimeWidget;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::Gauge;
+use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Vec2;
+use smearor_render_utils::COLOR_STATE_OFF;
+use smearor_render_utils::COLOR_TEXT;
 use smearor_render_utils::Color;
 use smearor_render_utils::background_color;
-use smearor_render_utils::draw_nerd_font_codepoint;
-use smearor_render_utils::draw_text_centered;
+use smearor_render_utils::draw_specs;
+use smearor_render_utils::draw_status_tile;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::spec_color;
+use smearor_render_utils::status_tile;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -32,7 +41,7 @@ const BG_COLOR_ERROR: Color = [40, 20, 20, 255];
 const TEXT_COLOR_ERROR: Color = [200, 100, 100, 255];
 
 /// Renders view data onto a pixel buffer for headless graphic rendering.
-fn render_view_data_to_graphic(width: u32, height: u32, view_data: ViewData, icon_size: f32) -> FfiGraphic {
+fn render_view_data_to_graphic(width: u32, height: u32, view_data: ViewData, icon_size: f32, meter: Option<(f32, Color)>) -> FfiGraphic {
     let mut pixels = vec![0u8; (width * height * 4) as usize];
 
     let bg = if view_data.is_error { BG_COLOR_ERROR } else { background_color(false) };
@@ -44,30 +53,25 @@ fn render_view_data_to_graphic(width: u32, height: u32, view_data: ViewData, ico
     let info_col = view_data.info_text_color.map(|c| c.to_rgba()).unwrap_or(text_col);
 
     let icon_char = resolve_codepoint(&view_data.icon_name).unwrap_or('\u{f2db}');
-    draw_nerd_font_codepoint(&mut pixels, width, height, icon_char, width as f32 / 2.0, height as f32 * 0.35, icon_size, icon_col);
-
-    if !view_data.main_text.is_empty() {
-        draw_text_centered(
-            &mut pixels,
-            width,
-            height,
-            &view_data.main_text,
-            height as f32 * 0.72,
-            (height as f32 * 0.22).min(16.0).max(10.0),
-            main_col,
-        );
+    let mut tile = status_tile(width, height, icon_char, Some(icon_col), (&view_data.main_text, main_col), (&view_data.info_text, info_col));
+    if let Some(ref mut icon) = tile.icon {
+        icon.size = Some(Pixels::new(icon_size));
     }
+    draw_status_tile(&mut pixels, width, height, tile);
 
-    if !view_data.info_text.is_empty() {
-        draw_text_centered(
-            &mut pixels,
-            width,
-            height,
-            &view_data.info_text,
-            height as f32 * 0.92,
-            (height as f32 * 0.16).min(12.0).max(8.0),
-            info_col,
-        );
+    if let Some((fraction, meter_col)) = meter {
+        draw_specs(&mut pixels, width, height, |target| {
+            let center = Vec2::<Pixels, f32>::new(width as f32 / 2.0, height as f32 * 0.35);
+            let gauge = Gauge::new(
+                center,
+                Pixels::new(icon_size * 0.62),
+                Pixels::new((height as f32 * 0.03).max(2.0)),
+                Fraction::new(f64::from(fraction)),
+                spec_color(meter_col),
+                spec_color(COLOR_STATE_OFF),
+            );
+            let _ = target.draw_gauge(gauge);
+        });
     }
 
     FfiGraphic::from_pixels(width, height, pixels)
@@ -85,19 +89,20 @@ impl GraphicRenderer for CpuWidget {
         let override_data = self.personalization.borrow().clone();
         let locale = override_data.locale;
 
-        let view_data = match status.as_ref() {
-            None => loading_view_data("nf-fae-chip"),
+        let (view_data, meter) = match status.as_ref() {
+            None => (loading_view_data("nf-fae-chip"), None),
             Some(s) => {
                 let usage = s.cpu_usage.clamp(0.0, 100.0);
                 let label = SysinfoLabel::Cpu.localized_label(locale);
                 let color = UsageLevel::from_percent(usage).get_icon_color();
-                ViewData::with_color("nf-fae-chip".to_string(), format!("{:.0}%", usage), label.to_string(), color)
+                let view = ViewData::with_color("nf-fae-chip".to_string(), format!("{:.0}%", usage), label.to_string(), color);
+                (view, Some((usage / 100.0, color.map(|c| c.to_rgba()).unwrap_or(COLOR_TEXT))))
             }
-        }
-        .with_text_colors(&self.config.percentage.text_colors);
+        };
+        let view_data = view_data.with_text_colors(&self.config.percentage.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, meter)
     }
 }
 
@@ -109,19 +114,20 @@ impl GraphicRenderer for MemoryWidget {
         let override_data = self.personalization.borrow().clone();
         let locale = override_data.locale;
 
-        let view_data = match status.as_ref() {
-            None => loading_view_data("nf-md-memory"),
+        let (view_data, meter) = match status.as_ref() {
+            None => (loading_view_data("nf-md-memory"), None),
             Some(s) => {
                 let usage = s.memory_usage.clamp(0.0, 100.0);
                 let label = SysinfoLabel::Memory.localized_label(locale);
                 let color = UsageLevel::from_percent(usage).get_icon_color();
-                ViewData::with_color("nf-md-memory".to_string(), format!("{:.0}%", usage), label.to_string(), color)
+                let view = ViewData::with_color("nf-md-memory".to_string(), format!("{:.0}%", usage), label.to_string(), color);
+                (view, Some((usage / 100.0, color.map(|c| c.to_rgba()).unwrap_or(COLOR_TEXT))))
             }
-        }
-        .with_text_colors(&self.config.percentage.text_colors);
+        };
+        let view_data = view_data.with_text_colors(&self.config.percentage.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, meter)
     }
 }
 
@@ -133,8 +139,8 @@ impl GraphicRenderer for BatteryWidget {
         let override_data = self.personalization.borrow().clone();
         let locale = override_data.locale;
 
-        let view_data = match status.as_ref() {
-            None => loading_view_data("nf-md-battery"),
+        let (view_data, meter) = match status.as_ref() {
+            None => (loading_view_data("nf-md-battery"), None),
             Some(s) => {
                 let level = s.level.clamp(0.0, 100.0);
                 let icon = match s.status {
@@ -145,13 +151,14 @@ impl GraphicRenderer for BatteryWidget {
                 };
                 let label = SysinfoLabel::Battery.localized_label(locale);
                 let color = BatteryLevel::from_status(level, s.status).get_icon_color();
-                ViewData::with_color(icon.to_string(), format!("{:.0}%", level), label.to_string(), color)
+                let view = ViewData::with_color(icon.to_string(), format!("{:.0}%", level), label.to_string(), color);
+                (view, Some((level / 100.0, color.map(|c| c.to_rgba()).unwrap_or(COLOR_TEXT))))
             }
-        }
-        .with_text_colors(&self.config.percentage.text_colors);
+        };
+        let view_data = view_data.with_text_colors(&self.config.percentage.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, meter)
     }
 }
 
@@ -163,19 +170,20 @@ impl GraphicRenderer for DisksWidget {
         let override_data = self.personalization.borrow().clone();
         let locale = override_data.locale;
 
-        let view_data = match status.as_ref() {
-            None => loading_view_data("nf-md-harddisk"),
+        let (view_data, meter) = match status.as_ref() {
+            None => (loading_view_data("nf-md-harddisk"), None),
             Some(s) => {
                 let usage = s.mounts.iter().next().map(|m| m.usage).unwrap_or(0.0);
                 let label = SysinfoLabel::Disk.localized_label(locale);
                 let color = UsageLevel::from_percent(usage).get_icon_color();
-                ViewData::with_color("nf-md-harddisk".to_string(), format!("{:.0}%", usage), label.to_string(), color)
+                let view = ViewData::with_color("nf-md-harddisk".to_string(), format!("{:.0}%", usage), label.to_string(), color);
+                (view, Some((usage / 100.0, color.map(|c| c.to_rgba()).unwrap_or(COLOR_TEXT))))
             }
-        }
-        .with_text_colors(&self.config.text_colors);
+        };
+        let view_data = view_data.with_text_colors(&self.config.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, meter)
     }
 }
 
@@ -199,7 +207,7 @@ impl GraphicRenderer for NetworkWidget {
         .with_text_colors(&self.config.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, None)
     }
 }
 
@@ -227,6 +235,7 @@ impl GraphicRenderer for TemperatureWidget {
                                 SysinfoLabel::Temperature.localized_label(locale).to_string(),
                             ),
                             (height as f32 * 0.5).min(40.0),
+                            None,
                         );
                     }
                 };
@@ -239,7 +248,7 @@ impl GraphicRenderer for TemperatureWidget {
         .with_text_colors(&self.config.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, None)
     }
 }
 
@@ -270,7 +279,7 @@ impl GraphicRenderer for UptimeWidget {
         .with_text_colors(&self.config.text_colors);
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, None)
     }
 }
 
@@ -295,6 +304,30 @@ impl GraphicRenderer for SysinfoMultiWidget {
         );
 
         let icon_size = (height as f32 * 0.5).min(40.0);
-        render_view_data_to_graphic(width, height, view_data, icon_size)
+        render_view_data_to_graphic(width, height, view_data, icon_size, None)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cpu::widget::CpuWidget;
+    use smearor_swipe_launcher_plugin_api::PluginConfig;
+    use smearor_sysinfo_model::CpuStatusMessage;
+    use std::str::FromStr;
+
+    /// Dumps a real `CpuWidget` button — an injected 62% status renders
+    /// the status tile plus the `Gauge` ring around the icon.
+    /// `cargo test -p smearor-sysinfo-widget dump -- --ignored`
+    /// writes /tmp/sysinfo_cpu.png.
+    #[test]
+    #[ignore]
+    fn dump() {
+        let config = PluginConfig::from_str(r#"{"widget":"sysinfo_cpu"}"#).unwrap();
+        let widget = CpuWidget::new(config, None).unwrap();
+        *widget.latest_status.borrow_mut() = Some(CpuStatusMessage::new(62.0, stabby::option::Option::Some(48.0), stabby::vec::Vec::new()));
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/sysinfo_cpu.png").unwrap();
     }
 }

@@ -20,6 +20,7 @@ serde_json = { workspace = true }
 smearor-model-mcp = { path = "../../model/mcp" }
 smearor-model-widget = { path = "../../model/widget" }
 smearor-personalization-model = { path = "../../model/personalization" }
+smearor-commons-geometry = { workspace = true }
 smearor-render-utils = { path = "../render-utils" }
 smearor-swipe-launcher-plugin-api = { path = "../../plugin-api" }
 smearor-theme-model = { path = "../../model/theme" }
