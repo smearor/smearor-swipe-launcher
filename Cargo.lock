@@ -40,7 +40,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ee2b2e91eb5db869ce567ad25f44ac14e1e3d1017d9866214b4314c108909860"
 dependencies = [
  "cfg-if",
- "getrandom 0.3.4",
  "getrandom 0.4.4",
  "once_cell",
  "serde",
@@ -1946,7 +1945,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2550,7 +2549,7 @@ dependencies = [
  "gobject-sys",
  "libc",
  "system-deps 9.0.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3069,7 +3068,7 @@ dependencies = [
 [[package]]
 name = "hyprland-ctl-dbus"
 version = "0.1.0"
-source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#36f44d43ef1bb47ed60a8e242f56a4c81ba8f5bf"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
 dependencies = [
  "futures-lite",
  "hyprland-ctl-engine",
@@ -3084,9 +3083,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "hyprland-ctl-dbus-client"
+version = "0.1.0"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
+dependencies = [
+ "futures",
+ "hyprland-ctl-dbus",
+ "hyprland-ctl-model",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "zbus 6.8.0",
+]
+
+[[package]]
 name = "hyprland-ctl-engine"
 version = "0.1.0"
-source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#36f44d43ef1bb47ed60a8e242f56a4c81ba8f5bf"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
 dependencies = [
  "futures",
  "hyprland-ctl-model",
@@ -3101,7 +3114,7 @@ dependencies = [
 [[package]]
 name = "hyprland-ctl-model"
 version = "0.1.0"
-source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#36f44d43ef1bb47ed60a8e242f56a4c81ba8f5bf"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
 dependencies = [
  "serde",
  "serde_json",
@@ -3112,7 +3125,7 @@ dependencies = [
 [[package]]
 name = "hyprland-ctl-runtime"
 version = "0.1.0"
-source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#36f44d43ef1bb47ed60a8e242f56a4c81ba8f5bf"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
 dependencies = [
  "hyprland-ctl-engine",
  "hyprland-ctl-model",
@@ -3128,7 +3141,7 @@ dependencies = [
 [[package]]
 name = "hyprland-ctl-socket"
 version = "0.1.0"
-source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#36f44d43ef1bb47ed60a8e242f56a4c81ba8f5bf"
+source = "git+ssh://git@github.com/smearor/hyprland-ctl-rs.git#15ef72f0ee0b56a3faf10a496974f06cdfb65a4e"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -5551,7 +5564,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6249,7 +6262,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -6308,7 +6321,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -7198,7 +7211,7 @@ name = "smearor-hyprland-service"
 version = "0.1.0"
 dependencies = [
  "futures-util",
- "hyprland-ctl-dbus",
+ "hyprland-ctl-dbus-client",
  "hyprland-ctl-model",
  "paste",
  "serde",
@@ -7208,7 +7221,6 @@ dependencies = [
  "stabby",
  "tokio",
  "tracing",
- "zbus 6.8.0",
 ]
 
 [[package]]
@@ -8513,10 +8525,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -9818,7 +9830,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 use super::event::WorkspaceEvent;
-use crate::dbus::daemon_client;
+use hyprland_ctl_dbus_client::HyprlandCtlClient;
 use smearor_model_compositor::WorkspaceLifecycleEvent;
 use smearor_model_compositor::WorkspaceLifecycleType;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -66,8 +66,8 @@ pub async fn process_event(
 
 /// Query the daemon for which monitor index has the given workspace active.
 async fn resolve_monitor_for_workspace(workspace_id: i32) -> Option<u32> {
-    let client = daemon_client().await?;
-    let monitors = match client.ctl.monitors().await {
+    let client = HyprlandCtlClient::shared().await?;
+    let monitors = match client.ctl().monitors().await {
         Ok(monitors) => monitors,
         Err(error) => {
             warn!("Failed to query monitors for workspace {workspace_id}: {error}");
@@ -84,10 +84,10 @@ async fn resolve_monitor_for_workspace(workspace_id: i32) -> Option<u32> {
 
 /// Detect workspaces that have been removed since the last check.
 async fn detect_removed_workspaces(known: &mut HashSet<i32>) -> Vec<WorkspaceLifecycleEvent> {
-    let Some(client) = daemon_client().await else {
+    let Some(client) = HyprlandCtlClient::shared().await else {
         return Vec::new();
     };
-    let current = match client.ctl.workspaces().await {
+    let current = match client.ctl().workspaces().await {
         Ok(workspaces) => workspaces,
         Err(_) => return Vec::new(),
     };

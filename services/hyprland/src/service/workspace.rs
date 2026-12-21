@@ -1,4 +1,4 @@
-use crate::dbus::daemon_client;
+use hyprland_ctl_dbus_client::HyprlandCtlClient;
 use hyprland_ctl_model::dispatch::DispatchType;
 use hyprland_ctl_model::identifier::WorkspaceIdentifierWithSpecial;
 use smearor_model_compositor::CreateWorkspaceMessage;
@@ -10,7 +10,7 @@ use tracing::trace;
 /// Handle a SwitchWorkspaceMessage by dispatching a workspace switch to the daemon.
 pub(crate) async fn handle_switch_workspace(message: SwitchWorkspaceMessage) {
     trace!("Hyprland service: switching to workspace {}", message.workspace_id);
-    let Some(client) = daemon_client().await else {
+    let Some(client) = HyprlandCtlClient::shared().await else {
         error!("Hyprland service: daemon client unavailable for workspace switch");
         return;
     };
@@ -33,7 +33,7 @@ pub(crate) async fn handle_create_workspace(message: CreateWorkspaceMessage) {
         "Hyprland service: creating workspace at {} (relative_to={}, position={:?})",
         new_id, message.relative_to, message.position
     );
-    let Some(client) = daemon_client().await else {
+    let Some(client) = HyprlandCtlClient::shared().await else {
         error!("Hyprland service: daemon client unavailable for workspace creation");
         return;
     };

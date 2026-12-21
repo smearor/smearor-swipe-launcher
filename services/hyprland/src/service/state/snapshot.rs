@@ -1,4 +1,4 @@
-use crate::dbus::daemon_client;
+use hyprland_ctl_dbus_client::HyprlandCtlClient;
 use smearor_model_compositor::WorkspaceInfo;
 use smearor_model_compositor::WorkspaceSnapshotMessage;
 use smearor_model_compositor::WorkspaceSnapshotRequestMessage;
@@ -11,12 +11,12 @@ use tracing::error;
 pub(crate) async fn handle_snapshot_request(_message: WorkspaceSnapshotRequestMessage, broadcaster: &MessageBroadcasterInner) {
     debug!("Hyprland service: building workspace snapshot");
 
-    let Some(client) = daemon_client().await else {
+    let Some(client) = HyprlandCtlClient::shared().await else {
         error!("Hyprland service: daemon client unavailable for snapshot request");
         return;
     };
 
-    let workspaces = match client.ctl.workspaces().await {
+    let workspaces = match client.ctl().workspaces().await {
         Ok(ws) => ws,
         Err(error) => {
             error!("Hyprland service: failed to query workspaces: {error}");
@@ -24,7 +24,7 @@ pub(crate) async fn handle_snapshot_request(_message: WorkspaceSnapshotRequestMe
         }
     };
 
-    let monitors = match client.ctl.monitors().await {
+    let monitors = match client.ctl().monitors().await {
         Ok(monitors) => monitors,
         Err(error) => {
             error!("Hyprland service: failed to query monitors: {error}");

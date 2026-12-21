@@ -167,7 +167,7 @@ glib-build-tools = "0.22"
 gio = "0.22"
 gtk4-layer-shell = "0.8"
 hf-hub = "0.5"
-hyprland-ctl-dbus = { git = "ssh://git@github.com/smearor/hyprland-ctl-rs.git" }
+hyprland-ctl-dbus-client = { git = "ssh://git@github.com/smearor/hyprland-ctl-rs.git" }
 hyprland-ctl-model = { git = "ssh://git@github.com/smearor/hyprland-ctl-rs.git" }
 libpulse-binding = "2.30"
 libloading = "0.9"

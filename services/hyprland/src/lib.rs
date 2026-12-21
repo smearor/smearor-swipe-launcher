@@ -1,5 +1,4 @@
 pub mod config;
-pub mod dbus;
 pub mod event_listener;
 pub mod monitor;
 pub mod service;

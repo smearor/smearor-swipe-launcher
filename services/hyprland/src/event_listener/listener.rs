@@ -1,7 +1,7 @@
-use crate::dbus::daemon_client;
 use crate::monitor::MonitorEvent;
 use crate::workspace::WorkspaceEvent;
 use futures_util::StreamExt;
+use hyprland_ctl_dbus_client::HyprlandCtlClient;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::debug;
@@ -42,7 +42,7 @@ pub fn spawn_event_listener(event_sender: mpsc::UnboundedSender<HyprlandEvent>, 
             );
             let mut reconnect_attempts: u32 = 0;
             loop {
-                let Some(client) = daemon_client().await else {
+                let Some(client) = HyprlandCtlClient::shared().await else {
                     error!("Hyprland event listener: hyprland-ctld unreachable, reconnecting in 5s");
                     tokio::time::sleep(Duration::from_secs(5)).await;
                     continue;

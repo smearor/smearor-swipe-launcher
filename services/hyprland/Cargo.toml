@@ -12,9 +12,8 @@ crate-type = ["cdylib"]
 
 [dependencies]
 futures-util = { workspace = true }
-hyprland-ctl-dbus = { workspace = true }
+hyprland-ctl-dbus-client = { workspace = true }
 hyprland-ctl-model = { workspace = true }
-zbus = "6"
 paste = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

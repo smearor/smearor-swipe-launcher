@@ -1,5 +1,5 @@
 use super::event::MonitorEvent;
-use crate::dbus::daemon_client;
+use hyprland_ctl_dbus_client::HyprlandCtlClient;
 use smearor_model_compositor::MonitorChangeType;
 use smearor_model_compositor::MonitorChangedEvent;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -44,8 +44,8 @@ pub async fn process_event(event: MonitorEvent, core_context: &Option<FfiCoreCon
 
 /// Resolve a monitor's Hyprland ID by its connector name.
 async fn resolve_monitor_index_by_name(name: &str) -> Option<u32> {
-    let client = daemon_client().await?;
-    let monitors = match client.ctl.monitors().await {
+    let client = HyprlandCtlClient::shared().await?;
+    let monitors = match client.ctl().monitors().await {
         Ok(monitors) => monitors,
         Err(error) => {
             warn!("Failed to query monitors for '{name}': {error}");
