@@ -15,6 +15,7 @@ use smearor_commons_drawing::DrawIndicatorOps;
 use smearor_commons_drawing::ProgressBar;
 use smearor_commons_drawing::TileCell;
 use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileIcon;
 use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Fraction;
 use smearor_commons_geometry::Grid;
@@ -25,11 +26,13 @@ use smearor_model_widget::AtomicWidgetConfig;
 use smearor_model_widget::WidgetUpdateMessage;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
+use smearor_render_utils::COLOR_TEXT_ACTIVE;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
 use smearor_render_utils::label_font;
+use smearor_render_utils::nerd_font;
 use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
@@ -172,6 +175,7 @@ pub struct ClockAtomicWidget {
     pub span_group: Option<String>,
     pub span_index: u32,
     pub span_rows: u32,
+    pub span_cols: u32,
     pub shared_state: Arc<Mutex<SpanGroupState>>,
 }
 
@@ -192,6 +196,7 @@ impl ClockAtomicWidget {
         let span_group = config.config.get("span_group").and_then(|v| v.as_str()).map(|s| s.to_string());
         let span_index = config.config.get("span_index").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(0);
         let span_rows = config.config.get("span_rows").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(1);
+        let span_cols = config.config.get("span_cols").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(1);
 
         let initial_state = match view {
             ClockAtomicView::Timer => SpanGroupState::Timer(TimerState::default()),
@@ -213,6 +218,7 @@ impl ClockAtomicWidget {
             span_group: span_group.clone(),
             span_index,
             span_rows,
+            span_cols,
             shared_state: shared_state.clone(),
         };
         widget.register_mcp_capabilities();
@@ -366,27 +372,51 @@ impl ClockAtomicWidget {
         data
     }
 
-    /// Renders the world-clock view: one `Text` row per configured zone,
-    /// `"{city}  {time}"`, via a single-column [`TileGrid`].
+    /// Renders the world-clock view: one cell per configured zone —
+    /// compact `Text` rows on a single button, `Stack` cells (globe icon
+    /// over the `"{city}  {time}"` label) when a button span gives each
+    /// zone a full key.
     fn render_world_grid(&self, pixels: &mut [u8], width: u32, height: u32) -> bool {
         fill_background(pixels, width, height, background_color(false));
         let rows = self.clock.get_world_clock_rows();
         if rows.is_empty() {
             return false;
         }
+        // `span_cols` aligns the grid with the physical button layout: in a
+        // span group the host renders one combined buffer and slices it at
+        // the key edges, so `span_cols` columns puts each cell on its own
+        // LCD; single buttons fall back to one column.
+        let columns = self.span_cols.max(1);
+        let grid_rows = (rows.len() as u32).div_ceil(columns);
+        let cell_width = width as f32 / columns as f32;
+        let cell_height = height as f32 / grid_rows as f32;
+        // Fit the longest row: glyph width ≈ 0.55 × font size.
+        let longest = rows.iter().map(|row| row.chars().count()).max().unwrap_or(1) as f32;
+        let text_size = (cell_width * 0.9 / (longest * 0.55)).min(cell_height * 0.5).clamp(6.0, 14.0);
+        let roomy = cell_height >= 48.0;
+        let text_col = spec_color(text_color(false));
+        let icon_col = spec_color(COLOR_TEXT_ACTIVE);
         draw_specs(pixels, width, height, |target| {
             let cells: Vec<TileCell> = rows
                 .iter()
                 .map(|row| {
-                    TileCell::Text(
-                        TileText::new(row.as_str(), spec_color(text_color(false)))
-                            .with_font(label_font().expect("label font embedded"))
-                            .with_size(Pixels::new(10.0f32)),
-                    )
+                    let text = TileText::new(row.as_str(), text_col)
+                        .with_font(label_font().expect("label font embedded"))
+                        .with_size(Pixels::new(text_size));
+                    if roomy {
+                        TileCell::Stack {
+                            icon: TileIcon::new(resolve_codepoint("nf-fa-globe").unwrap_or('\u{f0ac}'))
+                                .with_font(nerd_font().expect("nerd font embedded"))
+                                .with_color(icon_col),
+                            text,
+                        }
+                    } else {
+                        TileCell::Text(text)
+                    }
                 })
                 .collect();
             let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
-            let _ = target.draw_tile_grid(TileGrid::new(bounds, Grid::for_items(cells.len() as u32, 1)).with_cells(&cells));
+            let _ = target.draw_tile_grid(TileGrid::new(bounds, Grid::for_items(cells.len() as u32, columns)).with_cells(&cells));
         });
         true
     }
@@ -561,5 +591,26 @@ mod tests {
         assert!(widget.render_graphic(&mut pixels, 72, 72));
         let img: image::RgbaImage = image::ImageBuffer::from_raw(72, 72, pixels).unwrap();
         img.save("/tmp/clock_world_grid.png").unwrap();
+    }
+
+    /// Dumps a 2x2-button span: the host renders one combined buffer of
+    /// `key_width * span_cols` x `key_height * span_rows` and slices it at
+    /// the key edges — four zones with `span_cols: 2` put exactly one
+    /// "{city}  {time}" cell per physical LCD.
+    /// `cargo test -p smearor-clock-widget dump_world_grid_span -- --ignored`
+    /// writes /tmp/clock_world_grid_span.png.
+    #[test]
+    #[ignore]
+    fn dump_world_grid_span() {
+        let config = PluginConfig::from_str(
+            r#"{"widget":"clock_world_grid","span_group":"world","span_index":0,"span_rows":2,"span_cols":2,
+                "world_clocks":["Europe/Berlin","America/New_York","Asia/Tokyo","Australia/Sydney"]}"#,
+        )
+        .unwrap();
+        let widget = ClockAtomicWidget::new(config, None).unwrap();
+        let mut pixels = vec![0u8; 144 * 144 * 4];
+        assert!(widget.render_graphic(&mut pixels, 144, 144));
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(144, 144, pixels).unwrap();
+        img.save("/tmp/clock_world_grid_span.png").unwrap();
     }
 }
