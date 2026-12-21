@@ -211,6 +211,7 @@ ndarray = "0.17"
 ort = { version = "=2.0.0-rc.12" } # , default-features = true, features = ["load-dynamic"]
 rusqlite = { version = "0.31", features = ["bundled"] }
 chrono = "0.4"
+chrono-tz = "0.10"
 which = "8.0"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }

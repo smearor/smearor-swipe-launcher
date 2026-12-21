@@ -1,5 +1,8 @@
 use crate::config::ClockConfig;
 use crate::localized_weekday::LocalizedWeekday;
+use crate::world_clock::WorldClock;
+use chrono::Timelike;
+use chrono::Utc;
 use serde_json::json;
 use smearor_personalization_model::DateFormat;
 use smearor_personalization_model::TimeFormat;
@@ -25,6 +28,8 @@ pub(crate) struct PersonalizationOverride {
 pub(crate) struct Clock {
     pub(crate) config: ClockConfig,
     pub(crate) personalization: std::sync::RwLock<PersonalizationOverride>,
+    /// Configured world-clock zones of the `clock_world_grid` view.
+    pub(crate) world_clocks: Vec<WorldClock>,
 }
 
 impl Clock {
@@ -32,6 +37,7 @@ impl Clock {
         Self {
             config,
             personalization: std::sync::RwLock::new(PersonalizationOverride::default()),
+            world_clocks: Vec::new(),
         }
     }
 
@@ -183,6 +189,27 @@ impl Clock {
             "workday_status": workday_status
         });
         Some(payload.to_string())
+    }
+
+    /// Returns the current time in the given IANA timezone as a formatted
+    /// string, honoring the effective `TimeFormat` (12h/24h).
+    pub(crate) fn get_time_in_zone(&self, zone: chrono_tz::Tz) -> String {
+        let now = Utc::now().with_timezone(&zone);
+        match self.effective_time_format() {
+            TimeFormat::Hour12 => {
+                let (hour12, am_pm) = to_12h(now.hour() as u8);
+                format!("{}:{:02} {}", hour12, now.minute(), am_pm)
+            }
+            TimeFormat::Hour24 => format!("{:02}:{:02}", now.hour(), now.minute()),
+        }
+    }
+
+    /// Returns `"{label}  {time}"` rows for every configured world clock.
+    pub(crate) fn get_world_clock_rows(&self) -> Vec<String> {
+        self.world_clocks
+            .iter()
+            .map(|world| format!("{}  {}", world.label, self.get_time_in_zone(world.zone)))
+            .collect()
     }
 
     pub(crate) fn get_timezone(&self) -> OffsetDateTime {

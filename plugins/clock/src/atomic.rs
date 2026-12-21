@@ -8,12 +8,19 @@ use crate::span_state::cleanup_state;
 use crate::span_state::lookup_or_create_state;
 use crate::timer_state::TimerState;
 use crate::timer_state::format_elapsed;
+use crate::world_clock::WorldClock;
 use gtk4::Label;
 use gtk4::glib::MainContext;
 use smearor_commons_drawing::DrawIndicatorOps;
 use smearor_commons_drawing::ProgressBar;
+use smearor_commons_drawing::TileCell;
+use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Grid;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
+use smearor_commons_geometry::Vec2;
 use smearor_model_widget::AtomicWidgetConfig;
 use smearor_model_widget::WidgetUpdateMessage;
 use smearor_personalization_model::PersonalizationCommandMessage;
@@ -22,6 +29,7 @@ use smearor_render_utils::background_color;
 use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::label_font;
 use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
@@ -69,6 +77,8 @@ pub enum ClockAtomicView {
     Countdown,
     /// Multi-span stopwatch timer (MM:SS) across multiple buttons.
     Timer,
+    /// World-clock grid — one row per configured IANA zone.
+    WorldGrid,
 }
 
 impl FromStr for ClockAtomicView {
@@ -83,6 +93,7 @@ impl FromStr for ClockAtomicView {
             "clock_big_date" => Ok(Self::BigDate),
             "clock_countdown" => Ok(Self::Countdown),
             "clock_timer" => Ok(Self::Timer),
+            "clock_world_grid" => Ok(Self::WorldGrid),
             _ => Err(format!("Unknown clock atomic view: {s}")),
         }
     }
@@ -99,6 +110,7 @@ impl ClockAtomicView {
             Self::BigDate => "nf-md-calendar",
             Self::Countdown => "nf-md-timer_outline",
             Self::Timer => "nf-md-timer",
+            Self::WorldGrid => "nf-fa-globe",
         }
     }
 
@@ -129,6 +141,14 @@ impl ClockAtomicView {
             }
             Self::Countdown => ViewData::new(self.icon_name().to_string(), "00:00".to_string(), "".to_string()),
             Self::Timer => ViewData::new(self.icon_name().to_string(), "00:00".to_string(), "".to_string()),
+            Self::WorldGrid => {
+                let rows = clock.get_world_clock_rows();
+                ViewData::new(
+                    self.icon_name().to_string(),
+                    rows.first().cloned().unwrap_or_else(|| "--:--".to_string()),
+                    rows.get(1).cloned().unwrap_or_default(),
+                )
+            }
         }
     }
 }
@@ -165,6 +185,8 @@ impl ClockAtomicWidget {
         let view = ClockAtomicView::from_str(widget_name).unwrap_or(ClockAtomicView::TimeDigital);
 
         let clock_config = ClockConfig::default();
+        let mut clock = Clock::new(clock_config);
+        clock.world_clocks = WorldClock::from_config(&config.config);
         let (time_sender, time_receiver) = tokio::sync::mpsc::unbounded_channel::<()>();
 
         let span_group = config.config.get("span_group").and_then(|v| v.as_str()).map(|s| s.to_string());
@@ -183,7 +205,7 @@ impl ClockAtomicWidget {
             core_context,
             config: widget_config,
             view,
-            clock: Arc::new(Clock::new(clock_config)),
+            clock: Arc::new(clock),
             icon_label: Rc::new(RefCell::new(None)),
             main_label: Rc::new(RefCell::new(None)),
             info_label: Rc::new(RefCell::new(None)),
@@ -343,6 +365,31 @@ impl ClockAtomicWidget {
         data.info_text_color = self.config.text_colors.info_text_color().map(|c| c.to_rgba());
         data
     }
+
+    /// Renders the world-clock view: one `Text` row per configured zone,
+    /// `"{city}  {time}"`, via a single-column [`TileGrid`].
+    fn render_world_grid(&self, pixels: &mut [u8], width: u32, height: u32) -> bool {
+        fill_background(pixels, width, height, background_color(false));
+        let rows = self.clock.get_world_clock_rows();
+        if rows.is_empty() {
+            return false;
+        }
+        draw_specs(pixels, width, height, |target| {
+            let cells: Vec<TileCell> = rows
+                .iter()
+                .map(|row| {
+                    TileCell::Text(
+                        TileText::new(row.as_str(), spec_color(text_color(false)))
+                            .with_font(label_font().expect("label font embedded"))
+                            .with_size(Pixels::new(10.0f32)),
+                    )
+                })
+                .collect();
+            let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
+            let _ = target.draw_tile_grid(TileGrid::new(bounds, Grid::for_items(cells.len() as u32, 1)).with_cells(&cells));
+        });
+        true
+    }
 }
 
 atomic_widget_impl! {
@@ -360,6 +407,9 @@ atomic_widget_impl! {
 
 impl AtomicGraphicRenderer for ClockAtomicWidget {
     fn render_graphic(&self, pixels: &mut [u8], width: u32, height: u32) -> bool {
+        if self.view == ClockAtomicView::WorldGrid {
+            return self.render_world_grid(pixels, width, height);
+        }
         let is_multi_span = matches!(
             self.view,
             ClockAtomicView::BigDigital | ClockAtomicView::BigDate | ClockAtomicView::Countdown | ClockAtomicView::Timer
@@ -493,5 +543,23 @@ mod tests {
         assert!(widget.render_graphic(&mut pixels, 72, 72));
         let img: image::RgbaImage = image::ImageBuffer::from_raw(72, 72, pixels).unwrap();
         img.save("/tmp/clock_countdown.png").unwrap();
+    }
+
+    /// Dumps the `clock_world_grid` view — four configured IANA zones
+    /// render as a single-column `TileGrid` of "{city}  {time}" rows.
+    /// `cargo test -p smearor-clock-widget dump_world_grid -- --ignored`
+    /// writes /tmp/clock_world_grid.png.
+    #[test]
+    #[ignore]
+    fn dump_world_grid() {
+        let config =
+            PluginConfig::from_str(r#"{"widget":"clock_world_grid","world_clocks":["Europe/Berlin","America/New_York","Asia/Tokyo","Australia/Sydney"]}"#)
+                .unwrap();
+        let widget = ClockAtomicWidget::new(config, None).unwrap();
+        assert_eq!(widget.clock.world_clocks.len(), 4);
+        let mut pixels = vec![0u8; 72 * 72 * 4];
+        assert!(widget.render_graphic(&mut pixels, 72, 72));
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(72, 72, pixels).unwrap();
+        img.save("/tmp/clock_world_grid.png").unwrap();
     }
 }

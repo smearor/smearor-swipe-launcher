@@ -10,6 +10,7 @@ pub mod mcp;
 pub mod span_state;
 pub mod timer_state;
 pub mod widget;
+pub mod world_clock;
 
 use crate::atomic::ClockAtomicWidget;
 use crate::widget::ClockWidget;
@@ -24,4 +25,5 @@ widget_factory_plugin_graphic! {
     "clock_big_date" => clock_big_date_widget => ClockAtomicWidget,
     "clock_countdown" => clock_countdown_widget => ClockAtomicWidget,
     "clock_timer" => clock_timer_widget => ClockAtomicWidget,
+    "clock_world_grid" => clock_world_grid_widget => ClockAtomicWidget,
 }
