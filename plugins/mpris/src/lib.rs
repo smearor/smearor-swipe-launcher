@@ -26,4 +26,5 @@ widget_factory_plugin_graphic! {
     "mpris_seek_backward" => mpris_seek_backward_widget => MprisAtomicWidget,
     "mpris_shuffle" => mpris_shuffle_widget => MprisAtomicWidget,
     "mpris_repeat" => mpris_repeat_widget => MprisAtomicWidget,
+    "mpris_transport" => mpris_transport_widget => MprisAtomicWidget,
 }

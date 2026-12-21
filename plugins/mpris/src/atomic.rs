@@ -9,6 +9,7 @@ use smearor_mpris_model::TOPIC_STATUS;
 use smearor_personalization_model::PersonalizationCommandMessage;
 use smearor_personalization_model::PersonalizationStatusMessage;
 use smearor_render_utils::resolve_codepoint;
+use smearor_swipe_launcher_plugin_api::AtomicAction;
 use smearor_swipe_launcher_plugin_api::AtomicGraphicData;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
 use smearor_swipe_launcher_plugin_api::FfiEnvelopePayload;
@@ -20,6 +21,7 @@ use smearor_swipe_launcher_plugin_api::PluginConfig;
 use smearor_swipe_launcher_plugin_api::PluginConstructionError;
 use smearor_swipe_launcher_plugin_api::PluginConstructionErrorWrapper;
 use smearor_swipe_launcher_plugin_api::PluginMeta;
+use smearor_swipe_launcher_plugin_api::SpanActionHandler;
 use smearor_swipe_launcher_plugin_api::ViewData;
 use smearor_swipe_launcher_plugin_api::apply_text_color;
 use smearor_swipe_launcher_plugin_api::atomic_widget_impl;
@@ -55,6 +57,9 @@ pub enum MprisAtomicView {
     Shuffle,
     /// Repeat/loop toggle.
     Repeat,
+    /// Transport strip — prev / play-pause / next as one cell per
+    /// span key; each member's click sends its own key's command.
+    Transport,
 }
 
 impl FromStr for MprisAtomicView {
@@ -74,6 +79,7 @@ impl FromStr for MprisAtomicView {
             "mpris_seek_backward" => Ok(Self::SeekBackward),
             "mpris_shuffle" => Ok(Self::Shuffle),
             "mpris_repeat" => Ok(Self::Repeat),
+            "mpris_transport" => Ok(Self::Transport),
             _ => Err(format!("Unknown MPRIS atomic view: {s}")),
         }
     }
@@ -98,6 +104,7 @@ impl MprisAtomicView {
             Self::SeekBackward => "nf-fa-backward",
             Self::Shuffle => "nf-fa-arrows_up_down_left_right",
             Self::Repeat => "nf-fa-arrows_up_down_left_right",
+            Self::Transport => "nf-fa-play_circle",
         }
     }
 
@@ -167,6 +174,14 @@ impl MprisAtomicView {
                     smearor_mpris_model::MprisLoopStatus::Playlist => ("nf-fa-pencil_square_o", "All"),
                 };
                 ViewData::new(icon.to_string(), label.to_string(), "Repeat".to_string())
+            }
+            Self::Transport => {
+                let icon = status.playback_status.playback_icon_name();
+                let label = match status.playback_status {
+                    MprisPlaybackStatus::Playing => "Pause",
+                    MprisPlaybackStatus::Paused | MprisPlaybackStatus::Stopped => "Play",
+                };
+                ViewData::new(icon.to_string(), label.to_string(), "".to_string())
             }
         }
     }
@@ -270,7 +285,30 @@ atomic_widget_impl! {
     default_info: "Loading...",
     refresh_command: MprisCommandMessage::refresh(),
     graphic_renderer: true,
-    extra_message_types: [FfiEnvelopePayload<PersonalizationStatusMessage>]
+    extra_message_types: [FfiEnvelopePayload<PersonalizationStatusMessage>],
+    span_action_handler: true,
+}
+
+impl SpanActionHandler for MprisAtomicWidget {
+    /// Maps a member's position in the transport span to its command:
+    /// cell 0 → previous, cell 1 → play/pause, cell 2 → next. A
+    /// standalone transport key toggles play/pause.
+    fn on_span_action(&self, action: AtomicAction, span_index: u32) {
+        if self.view != MprisAtomicView::Transport || action != AtomicAction::Click {
+            return;
+        }
+        let command = if self.config.span.is_standalone() {
+            MprisCommandMessage::toggle_play_pause()
+        } else {
+            match span_index {
+                0 => MprisCommandMessage::previous_track(),
+                1 => MprisCommandMessage::toggle_play_pause(),
+                2 => MprisCommandMessage::next_track(),
+                _ => return,
+            }
+        };
+        MessageBroadcaster::get_broadcaster(self).broadcast_message_to_topic(command);
+    }
 }
 
 impl MessageHandler<FfiEnvelopePayload<PersonalizationStatusMessage>> for MprisAtomicWidget {
