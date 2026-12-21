@@ -1,10 +1,27 @@
 use crate::labels::AudioLabel;
 use crate::widget::AudioView;
 use crate::widget::AudioWidget;
+use smearor_audio_model::AudioStatusMessage;
+use smearor_commons_drawing::DrawIndicatorOps;
+use smearor_commons_drawing::TileCell;
+use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileIcon;
+use smearor_commons_drawing::TileText;
+use smearor_commons_geometry::Grid;
+use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
+use smearor_commons_geometry::Vec2;
+use smearor_render_utils::COLOR_STATE_OFF;
+use smearor_render_utils::COLOR_TEXT_ACTIVE;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_nerd_font_codepoint;
+use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_text_centered;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::label_font;
+use smearor_render_utils::nerd_font;
+use smearor_render_utils::resolve_codepoint;
+use smearor_render_utils::spec_color;
 use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
@@ -29,6 +46,9 @@ impl GraphicRenderer for AudioWidget {
         let view = *self.current_view.borrow();
 
         let status = self.last_status.borrow();
+        if view == AudioView::Devices {
+            return render_devices_graphic(width, height, status.as_ref(), self.config.text_colors.main_text_color().map(|c| c.to_rgba()));
+        }
         let (volume, is_muted, device_name) = match &*status {
             Some(status) => (status.volume, status.is_muted, status.active_device.as_ref().map(|d| d.name.as_str()).unwrap_or("Unknown")),
             None => (*self.current_volume.lock().unwrap_or_else(|e| e.into_inner()), false, "Unknown"),
@@ -66,10 +86,68 @@ impl GraphicRenderer for AudioWidget {
                     info_text_col,
                 );
             }
+            // Handled by the early return into `render_devices_graphic`.
+            AudioView::Devices => {}
         }
 
         FfiGraphic::from_pixels(width, height, pixels)
     }
+}
+
+/// Renders the `Devices` view — the output devices as a `TileGrid`
+/// of `Stack` cells (speaker icon + truncated name). The active
+/// device is accented, the rest dimmed; without a status yet the
+/// button shows the loading icon.
+fn render_devices_graphic(
+    width: u32,
+    height: u32,
+    status: Option<&AudioStatusMessage>,
+    text_color_override: Option<smearor_render_utils::Color>,
+) -> FfiGraphic {
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    fill_background(&mut pixels, width, height, background_color(false));
+
+    let Some(status) = status else {
+        draw_nerd_font_codepoint(
+            &mut pixels,
+            width,
+            height,
+            '\u{f04c3}',
+            width as f32 / 2.0,
+            height as f32 * 0.5,
+            height as f32 * 0.4,
+            text_color(false),
+        );
+        return FfiGraphic::from_pixels(width, height, pixels);
+    };
+
+    let names: Vec<String> = status.output_devices.iter().map(|d| d.name.chars().take(6).collect::<String>()).collect();
+    draw_specs(&mut pixels, width, height, |target| {
+        let text_col = spec_color(text_color_override.unwrap_or_else(|| text_color(false)));
+        let accent = spec_color(COLOR_TEXT_ACTIVE);
+        let dim_col = spec_color(COLOR_STATE_OFF);
+        let cells: Vec<TileCell> = names
+            .iter()
+            .zip(status.output_devices.iter())
+            .map(|(name, device)| {
+                let active = device.is_default;
+                TileCell::Stack {
+                    icon: TileIcon::new(resolve_codepoint("nf-fa-volume_high").unwrap_or('\u{f028}'))
+                        .with_font(nerd_font().expect("nerd font embedded"))
+                        .with_color(if active { accent } else { dim_col }),
+                    text: TileText::new(name.as_str(), if active { text_col } else { dim_col }).with_font(label_font().expect("label font embedded")),
+                }
+            })
+            .collect();
+        if cells.is_empty() {
+            return;
+        }
+        let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
+        let grid = TileGrid::new(bounds, Grid::for_items(cells.len() as u32, 2)).with_cells(&cells);
+        let _ = target.draw_tile_grid(grid);
+    });
+
+    FfiGraphic::from_pixels(width, height, pixels)
 }
 
 impl AudioWidget {
@@ -85,5 +163,43 @@ impl AudioWidget {
         } else {
             '\u{f026}'
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::widget::AudioView;
+    use smearor_audio_model::AudioDevice;
+    use smearor_swipe_launcher_plugin_api::PluginConfig;
+    use std::str::FromStr;
+
+    /// Dumps the `Devices` view — four injected output devices render
+    /// as a 2x2 `TileGrid` of `Stack` cells, the default accented.
+    /// `cargo test -p smearor-audio-widget dump_devices -- --ignored`
+    /// writes /tmp/audio_devices.png.
+    #[test]
+    #[ignore]
+    fn dump_devices() {
+        let config = PluginConfig::from_str(r#"{"widget":"audio"}"#).unwrap();
+        let widget = AudioWidget::new(config, None).unwrap();
+        widget.set_view(AudioView::Devices);
+
+        let mut output_devices = stabby::vec::Vec::new();
+        for (id, (name, default)) in [("Speakers", true), ("Headphones", false), ("HDMI Out", false), ("USB Audio", false)]
+            .iter()
+            .enumerate()
+        {
+            output_devices.push(AudioDevice {
+                id: id as u32,
+                name: stabby::string::String::from(name.to_string()),
+                is_default: *default,
+            });
+        }
+        *widget.last_status.borrow_mut() = Some(AudioStatusMessage::new(0.42, false, output_devices, stabby::vec::Vec::new(), stabby::option::Option::None()));
+
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/audio_devices.png").unwrap();
     }
 }

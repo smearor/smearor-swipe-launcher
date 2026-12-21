@@ -68,6 +68,8 @@ pub enum AudioView {
     Compact,
     /// Expanded: volume bar + device name + mute indicator.
     Expanded,
+    /// Devices: output devices as a tile grid (graphic path).
+    Devices,
 }
 
 /// Widget that displays and controls audio volume.
@@ -148,7 +150,8 @@ impl AudioWidget {
     pub(crate) fn toggle_view(&self) {
         let new_view = match *self.current_view.borrow() {
             AudioView::Compact => AudioView::Expanded,
-            AudioView::Expanded => AudioView::Compact,
+            AudioView::Expanded => AudioView::Devices,
+            AudioView::Devices => AudioView::Compact,
         };
         self.set_view(new_view);
     }

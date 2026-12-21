@@ -27,6 +27,10 @@ impl WebRenderer for AudioWidget {
         let view_data = match view {
             AudioView::Compact => ViewData::new(icon_name.to_string(), main_text, String::new()),
             AudioView::Expanded => ViewData::new(icon_name.to_string(), main_text, device_name.to_string()),
+            AudioView::Devices => {
+                let count = status.as_ref().map(|s| s.output_devices.iter().count()).unwrap_or(0);
+                ViewData::new("nf-md-speaker_multiple".to_string(), format!("{count}"), device_name.to_string())
+            }
         }
         .with_text_colors(&self.config.text_colors);
 
