@@ -11,6 +11,7 @@ mod graphic;
 mod graphic_data;
 mod r#macro;
 mod render_mode;
+mod span_config;
 
 pub use action::AtomicAction;
 pub use action::SpanActionHandler;
@@ -23,3 +24,4 @@ pub use graphic::AtomicGraphicRenderer;
 pub use graphic::render_atomic_graphic_default;
 pub use graphic_data::AtomicGraphicData;
 pub use render_mode::AtomicRenderMode;
+pub use span_config::SpanConfig;

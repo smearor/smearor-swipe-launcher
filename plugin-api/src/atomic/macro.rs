@@ -934,7 +934,7 @@ macro_rules! atomic_widget_impl {
                     let action = <smearor_swipe_launcher_plugin_api::AtomicAction as std::str::FromStr>::from_str(&action_str)
                         .unwrap_or(smearor_swipe_launcher_plugin_api::AtomicAction::Click);
 
-                    smearor_swipe_launcher_plugin_api::SpanActionHandler::on_span_action(self, action, self.span_index);
+                    smearor_swipe_launcher_plugin_api::SpanActionHandler::on_span_action(self, action, self.span.index);
                     self.dispatch_action(action);
                     let response = smearor_model_mcp::InvokeToolResponse::success(&message.0.correlation_id, &format!("{} handled", action.as_ref()));
                     smearor_swipe_launcher_plugin_api::MessageBroadcaster::get_broadcaster(self).broadcast_message_to_topic(response);

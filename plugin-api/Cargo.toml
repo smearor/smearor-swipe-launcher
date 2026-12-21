@@ -16,6 +16,7 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 smearor-commons-color = { workspace = true, features = ["gtk4"] }
+smearor-commons-geometry = { workspace = true }
 smearor-render-utils = { path = "../plugins/render-utils" }
 smearor-wrot-rotation = { workspace = true }
 stabby = { workspace = true }

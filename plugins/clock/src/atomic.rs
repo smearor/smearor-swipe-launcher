@@ -18,7 +18,6 @@ use smearor_commons_drawing::TileGrid;
 use smearor_commons_drawing::TileIcon;
 use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Fraction;
-use smearor_commons_geometry::Grid;
 use smearor_commons_geometry::Pixels;
 use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::Vec2;
@@ -51,6 +50,7 @@ use smearor_swipe_launcher_plugin_api::PluginConstructionError;
 use smearor_swipe_launcher_plugin_api::PluginConstructionErrorWrapper;
 use smearor_swipe_launcher_plugin_api::PluginMeta;
 use smearor_swipe_launcher_plugin_api::SpanActionHandler;
+use smearor_swipe_launcher_plugin_api::SpanConfig;
 use smearor_swipe_launcher_plugin_api::ViewData;
 use smearor_swipe_launcher_plugin_api::apply_text_color;
 use smearor_swipe_launcher_plugin_api::atomic_widget_impl;
@@ -172,10 +172,8 @@ pub struct ClockAtomicWidget {
     pub main_label: Rc<RefCell<Option<Label>>>,
     pub info_label: Rc<RefCell<Option<Label>>>,
     pub personalization: Rc<RefCell<PersonalizationOverride>>,
-    pub span_group: Option<String>,
-    pub span_index: u32,
-    pub span_rows: u32,
-    pub span_cols: u32,
+    /// Physical placement inside a button span group.
+    pub span: SpanConfig,
     pub shared_state: Arc<Mutex<SpanGroupState>>,
 }
 
@@ -193,17 +191,14 @@ impl ClockAtomicWidget {
         clock.world_clocks = WorldClock::from_config(&config.config);
         let (time_sender, time_receiver) = tokio::sync::mpsc::unbounded_channel::<()>();
 
-        let span_group = config.config.get("span_group").and_then(|v| v.as_str()).map(|s| s.to_string());
-        let span_index = config.config.get("span_index").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(0);
-        let span_rows = config.config.get("span_rows").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(1);
-        let span_cols = config.config.get("span_cols").and_then(|v| v.as_u64()).map(|v| v as u32).unwrap_or(1);
+        let span = widget_config.span.clone();
 
         let initial_state = match view {
             ClockAtomicView::Timer => SpanGroupState::Timer(TimerState::default()),
             ClockAtomicView::Countdown => SpanGroupState::Countdown(CountdownState::default()),
             _ => SpanGroupState::default(),
         };
-        let shared_state = lookup_or_create_state(span_group.as_deref(), initial_state);
+        let shared_state = lookup_or_create_state(span.group.as_deref(), initial_state);
 
         let widget = ClockAtomicWidget {
             meta: PluginMeta::try_from(&config)?,
@@ -215,10 +210,7 @@ impl ClockAtomicWidget {
             main_label: Rc::new(RefCell::new(None)),
             info_label: Rc::new(RefCell::new(None)),
             personalization: Rc::new(RefCell::new(PersonalizationOverride::default())),
-            span_group: span_group.clone(),
-            span_index,
-            span_rows,
-            span_cols,
+            span: span.clone(),
             shared_state: shared_state.clone(),
         };
         widget.register_mcp_capabilities();
@@ -243,7 +235,7 @@ impl ClockAtomicWidget {
         let clock = self.clock.clone();
         let personalization = self.personalization.clone();
         let view = self.view;
-        let span_index = self.span_index;
+        let is_primary = self.span.is_primary();
         let shared_state = self.shared_state.clone();
         let broadcaster = MessageBroadcasterInner {
             meta: self.meta.clone(),
@@ -259,7 +251,7 @@ impl ClockAtomicWidget {
 
                     match view {
                         ClockAtomicView::Timer => {
-                            if span_index == 0 {
+                            if is_primary {
                                 let state = shared_state.lock().unwrap();
                                 let elapsed = if let Some(timer) = state.as_timer_ref() {
                                     timer.current_elapsed()
@@ -272,7 +264,7 @@ impl ClockAtomicWidget {
                             }
                         }
                         ClockAtomicView::Countdown => {
-                            if span_index == 0 {
+                            if is_primary {
                                 let mut state = shared_state.lock().unwrap();
                                 if let Some(countdown) = state.as_countdown() {
                                     countdown.tick();
@@ -382,14 +374,14 @@ impl ClockAtomicWidget {
         if rows.is_empty() {
             return false;
         }
-        // `span_cols` aligns the grid with the physical button layout: in a
-        // span group the host renders one combined buffer and slices it at
-        // the key edges, so `span_cols` columns puts each cell on its own
-        // LCD; single buttons fall back to one column.
-        let columns = self.span_cols.max(1);
-        let grid_rows = (rows.len() as u32).div_ceil(columns);
-        let cell_width = width as f32 / columns as f32;
-        let cell_height = height as f32 / grid_rows as f32;
+        // The `SpanGrid` aligns cells to the physical key grid: in a span
+        // group the host renders one combined buffer and slices it at the
+        // key edges, so each cell lands on its own LCD; a standalone
+        // button is a 1×1 key grid with stacked rows.
+        let layout = self.span.grid_for(rows.len() as u32);
+        let cell_grid = layout.cell_grid();
+        let cell_width = width as f32 / cell_grid.cols() as f32;
+        let cell_height = height as f32 / cell_grid.rows() as f32;
         // Fit the longest row: glyph width ≈ 0.55 × font size.
         let longest = rows.iter().map(|row| row.chars().count()).max().unwrap_or(1) as f32;
         let text_size = (cell_width * 0.9 / (longest * 0.55)).min(cell_height * 0.5).clamp(6.0, 14.0);
@@ -416,7 +408,7 @@ impl ClockAtomicWidget {
                 })
                 .collect();
             let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
-            let _ = target.draw_tile_grid(TileGrid::new(bounds, Grid::for_items(cells.len() as u32, columns)).with_cells(&cells));
+            let _ = target.draw_tile_grid(TileGrid::new(bounds, cell_grid).with_cells(&cells));
         });
         true
     }
@@ -453,7 +445,7 @@ impl AtomicGraphicRenderer for ClockAtomicWidget {
 
         let view_data = self.render_view_data();
 
-        if self.view == ClockAtomicView::BigDate && self.span_rows >= 2 {
+        if self.view == ClockAtomicView::BigDate && self.span.shape().rows() >= 2 {
             let (day_month, year) = self.clock.get_date_parts();
             let line1_font = (height as f32 * 0.35).min(width as f32 * 0.25).max(16.0);
             let line2_font = (height as f32 * 0.25).min(width as f32 * 0.2).max(14.0);
@@ -526,7 +518,7 @@ impl SpanActionHandler for ClockAtomicWidget {
 
 impl Drop for ClockAtomicWidget {
     fn drop(&mut self) {
-        cleanup_state(self.span_group.as_deref(), &self.shared_state);
+        cleanup_state(self.span.group.as_deref(), &self.shared_state);
     }
 }
 

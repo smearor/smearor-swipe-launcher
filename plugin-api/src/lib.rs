@@ -52,6 +52,7 @@ pub use atomic::AtomicRenderMode;
 pub use atomic::AtomicWidgetBuildParams;
 pub use atomic::AtomicWidgetConfig;
 pub use atomic::SpanActionHandler;
+pub use atomic::SpanConfig;
 pub use atomic::UnknownAtomicActionError;
 pub use atomic::build_atomic_widget;
 pub use atomic::render_atomic_graphic_default;

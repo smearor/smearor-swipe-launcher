@@ -10,6 +10,7 @@ use crate::action::HoldBinding;
 use crate::action::LongpressBinding;
 use crate::atomic::action::AtomicAction;
 use crate::atomic::render_mode::AtomicRenderMode;
+use crate::atomic::span_config::SpanConfig;
 use crate::widget::WidgetMetadata;
 use crate::widget::WidgetTextColors;
 
@@ -57,6 +58,10 @@ pub struct AtomicWidgetConfig {
     /// Text color configuration (main_text_color, info_text_color).
     #[serde(flatten)]
     pub text_colors: WidgetTextColors,
+    /// Physical placement inside a button span group
+    /// (`span_group` / `span_index` / `span_rows` / `span_cols`).
+    #[serde(flatten)]
+    pub span: SpanConfig,
 }
 
 impl Default for AtomicWidgetConfig {
@@ -74,6 +79,7 @@ impl Default for AtomicWidgetConfig {
             text_backdrop_opacity: None,
             icon_size: None,
             text_colors: WidgetTextColors::default(),
+            span: SpanConfig::default(),
         }
     }
 }
