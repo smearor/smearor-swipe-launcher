@@ -1,16 +1,12 @@
 use super::event::MonitorEvent;
-use crate::event_listener::listener::HyprlandEvent;
-use tokio::sync::mpsc;
+use hyprland_ctl_model::event::Event;
 
-/// Register monitor handlers on the shared listener.
-pub fn register_handlers(listener: &mut hyprland::event_listener::EventListener, sender: mpsc::UnboundedSender<HyprlandEvent>) {
-    let mon_sender = sender.clone();
-    listener.add_monitor_added_handler(move |data| {
-        let _ = mon_sender.send(HyprlandEvent::Monitor(MonitorEvent::Added(data.name)));
-    });
-
-    let mon_sender2 = sender.clone();
-    listener.add_monitor_removed_handler(move |data| {
-        let _ = mon_sender2.send(HyprlandEvent::Monitor(MonitorEvent::Removed(data)));
-    });
+/// Maps a daemon [`Event`] to a monitor-tracking event, or `None` when
+/// the variant belongs to a different domain.
+pub(crate) fn map_event(event: &Event) -> Option<MonitorEvent> {
+    match event {
+        Event::MonitorAdded(data) => Some(MonitorEvent::Added(data.name.to_string())),
+        Event::MonitorRemoved(name) => Some(MonitorEvent::Removed(name.to_string())),
+        _ => None,
+    }
 }

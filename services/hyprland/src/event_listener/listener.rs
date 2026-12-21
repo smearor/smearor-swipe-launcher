@@ -1,6 +1,7 @@
+use crate::dbus::daemon_client;
 use crate::monitor::MonitorEvent;
-use crate::status::StatusEvent;
 use crate::workspace::WorkspaceEvent;
+use futures_util::StreamExt;
 use std::time::Duration;
 use tokio::sync::mpsc;
 use tracing::debug;
@@ -16,21 +17,14 @@ pub enum HyprlandEvent {
     Workspace(WorkspaceEvent),
     /// Monitor-related event (compositor-unified).
     Monitor(MonitorEvent),
-    /// Hyprland-specific status event.
-    Status(StatusEvent),
 }
 
 /// Spawn the consolidated Hyprland event listener thread.
 ///
-/// All event handlers (workspace, monitor, Hyprland-specific) are registered on a
-/// single `EventListener` instance. This avoids multiple socket connections to Hyprland.
-/// The listener dispatches raw events to a unified worker via a single channel.
-pub fn spawn_event_listener(
-    event_sender: mpsc::UnboundedSender<HyprlandEvent>,
-    enable_workspace_tracking: bool,
-    enable_monitor_events: bool,
-    enable_status_events: bool,
-) {
+/// The daemon's `Event` signal stream is consumed once and each event is
+/// routed through the per-domain `map_event` functions to the unified
+/// worker via a single channel.
+pub fn spawn_event_listener(event_sender: mpsc::UnboundedSender<HyprlandEvent>, enable_workspace_tracking: bool, enable_monitor_events: bool) {
     std::thread::spawn(move || {
         debug!("Hyprland event listener thread starting");
         let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
@@ -42,36 +36,31 @@ pub fn spawn_event_listener(
         };
 
         rt.block_on(async move {
-            crate::service::ensure_hyprland_instance_signature();
             debug!(
-                "Hyprland event listener: starting event loop with workspace_tracking={}, monitor_events={}, status_events={}",
-                enable_workspace_tracking, enable_monitor_events, enable_status_events
+                "Hyprland event listener: starting event loop with workspace_tracking={}, monitor_events={}",
+                enable_workspace_tracking, enable_monitor_events
             );
             let mut reconnect_attempts: u32 = 0;
             loop {
-                let mut listener = hyprland::event_listener::EventListener::new();
-
-                if enable_workspace_tracking {
-                    crate::workspace::register_handlers(&mut listener, event_sender.clone());
-                }
-                if enable_monitor_events {
-                    crate::monitor::register_handlers(&mut listener, event_sender.clone());
-                }
-                if enable_status_events {
-                    let (status_sender, mut status_receiver) = mpsc::unbounded_channel::<StatusEvent>();
-                    crate::status::register_handlers(&mut listener, status_sender);
-                    let forward_sender = event_sender.clone();
-                    tokio::spawn(async move {
-                        while let Some(status_event) = status_receiver.recv().await {
-                            let _ = forward_sender.send(HyprlandEvent::Status(status_event));
-                        }
-                    });
-                }
-
-                match listener.start_listener_async().await {
-                    Ok(()) => {
+                let Some(client) = daemon_client().await else {
+                    error!("Hyprland event listener: hyprland-ctld unreachable, reconnecting in 5s");
+                    tokio::time::sleep(Duration::from_secs(5)).await;
+                    continue;
+                };
+                match client.subscribe_events().await {
+                    Ok(stream) => {
+                        tokio::pin!(stream);
                         reconnect_attempts = 0;
-                        debug!("Hyprland event listener exited cleanly, reconnecting in 5s");
+                        while let Some(event) = stream.next().await {
+                            if enable_workspace_tracking && let Some(e) = crate::workspace::map_event(&event) {
+                                let _ = event_sender.send(HyprlandEvent::Workspace(e));
+                                continue;
+                            }
+                            if enable_monitor_events && let Some(e) = crate::monitor::map_event(&event) {
+                                let _ = event_sender.send(HyprlandEvent::Monitor(e));
+                            }
+                        }
+                        debug!("Hyprland event stream ended, reconnecting in 5s");
                     }
                     Err(err) => {
                         reconnect_attempts += 1;

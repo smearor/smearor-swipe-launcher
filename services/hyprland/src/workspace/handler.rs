@@ -1,21 +1,26 @@
 use super::event::WorkspaceEvent;
-use crate::event_listener::listener::HyprlandEvent;
+use hyprland_ctl_model::WorkspaceType;
+use hyprland_ctl_model::event::Event;
 use smearor_model_compositor::WorkspaceChangedEvent;
-use tokio::sync::mpsc;
 
-/// Register workspace handlers on the shared listener.
-pub fn register_handlers(listener: &mut hyprland::event_listener::EventListener, sender: mpsc::UnboundedSender<HyprlandEvent>) {
-    let ws_sender = sender.clone();
-    listener.add_workspace_changed_handler(move |workspace_data| {
-        let workspace_name = match &workspace_data.name {
-            hyprland::shared::WorkspaceType::Regular(name) => name.clone(),
-            hyprland::shared::WorkspaceType::Special(name) => name.clone().unwrap_or_default(),
-        };
-        let event = WorkspaceChangedEvent {
-            workspace_name: workspace_name.into(),
-            workspace_id: workspace_data.id,
+/// Maps a daemon [`Event`] to a workspace-tracking event, or `None` when
+/// the variant belongs to a different domain.
+pub(crate) fn map_event(event: &Event) -> Option<WorkspaceEvent> {
+    match event {
+        Event::WorkspaceChanged(data) => Some(WorkspaceEvent::Changed(WorkspaceChangedEvent {
+            workspace_name: workspace_type_name(&data.name).into(),
+            workspace_id: data.id,
             monitor_index: 0,
-        };
-        let _ = ws_sender.send(HyprlandEvent::Workspace(WorkspaceEvent::Changed(event)));
-    });
+        })),
+        _ => None,
+    }
+}
+
+/// Extracts the plain name from a [`WorkspaceType`] (the special
+/// workspace name without its `special:` prefix).
+fn workspace_type_name(workspace_type: &WorkspaceType) -> String {
+    match workspace_type {
+        WorkspaceType::Regular(name) => name.to_string(),
+        WorkspaceType::Special(name) => name.clone().map(|n| n.to_string()).unwrap_or_default(),
+    }
 }

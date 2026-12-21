@@ -1,6 +1,5 @@
 use super::event::WorkspaceEvent;
-use crate::service::HyprlandSharedState;
-use hyprland::shared::HyprData;
+use crate::dbus::daemon_client;
 use smearor_model_compositor::WorkspaceLifecycleEvent;
 use smearor_model_compositor::WorkspaceLifecycleType;
 use smearor_swipe_launcher_plugin_api::FfiCoreContext;
@@ -9,8 +8,6 @@ use smearor_swipe_launcher_plugin_api::MessageTopic;
 use smearor_swipe_launcher_plugin_api::PluginMeta;
 use smearor_swipe_launcher_plugin_api::TypedMessage;
 use std::collections::HashSet;
-use std::sync::Arc;
-use std::sync::Mutex;
 use tracing::debug;
 use tracing::warn;
 
@@ -34,7 +31,6 @@ pub async fn process_event(
     core_context: &Option<FfiCoreContext>,
     meta: &PluginMeta,
     enable_workspace_lifecycle: bool,
-    shared_state: &Arc<Mutex<HyprlandSharedState>>,
 ) {
     match event {
         WorkspaceEvent::Changed(mut event) => {
@@ -50,26 +46,17 @@ pub async fn process_event(
                     lifecycle_type: WorkspaceLifecycleType::Created,
                 };
                 debug!("Workspace created: {:?}", lifecycle_event);
-                if let Ok(mut guard) = shared_state.lock() {
-                    guard.latest_workspace_lifecycle = Some(lifecycle_event.clone());
-                }
                 broadcast_event(core_context, meta, lifecycle_event);
                 state.known_workspaces.insert(event.workspace_id);
             }
 
             debug!("Workspace changed: {:?}", event);
-            if let Ok(mut guard) = shared_state.lock() {
-                guard.latest_workspace_changed = Some(event.clone());
-            }
             broadcast_event(core_context, meta, event);
 
             if enable_workspace_lifecycle {
                 let removed = detect_removed_workspaces(&mut state.known_workspaces).await;
                 for lifecycle_event in removed {
                     debug!("Workspace destroyed: {:?}", lifecycle_event);
-                    if let Ok(mut guard) = shared_state.lock() {
-                        guard.latest_workspace_lifecycle = Some(lifecycle_event.clone());
-                    }
                     broadcast_event(core_context, meta, lifecycle_event);
                 }
             }
@@ -77,9 +64,10 @@ pub async fn process_event(
     }
 }
 
-/// Query `hyprctl monitors` to find which monitor index has the given workspace active.
+/// Query the daemon for which monitor index has the given workspace active.
 async fn resolve_monitor_for_workspace(workspace_id: i32) -> Option<u32> {
-    let monitors = match hyprland::data::Monitors::get() {
+    let client = daemon_client().await?;
+    let monitors = match client.ctl.monitors().await {
         Ok(monitors) => monitors,
         Err(error) => {
             warn!("Failed to query monitors for workspace {workspace_id}: {error}");
@@ -96,7 +84,10 @@ async fn resolve_monitor_for_workspace(workspace_id: i32) -> Option<u32> {
 
 /// Detect workspaces that have been removed since the last check.
 async fn detect_removed_workspaces(known: &mut HashSet<i32>) -> Vec<WorkspaceLifecycleEvent> {
-    let current = match hyprland::data::Workspaces::get() {
+    let Some(client) = daemon_client().await else {
+        return Vec::new();
+    };
+    let current = match client.ctl.workspaces().await {
         Ok(workspaces) => workspaces,
         Err(_) => return Vec::new(),
     };
@@ -125,7 +116,7 @@ where
     };
     let broadcaster = MessageBroadcasterInner {
         meta: meta.clone(),
-        core_context: Some(ctx.clone()),
+        core_context: Some(*ctx),
     };
     broadcaster.broadcast_message_to_topic(event);
 }

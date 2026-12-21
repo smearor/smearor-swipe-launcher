@@ -7,11 +7,6 @@ members = [
     "model/audio",
     "model/clock",
     "model/doa",
-    "model/hyprland",
-    "model/hyprland-shared",
-    "model/hyprland-dispatch",
-    "model/hyprland-status",
-    "model/hyprland-command",
     "model/http",
     "model/instance-control",
     "model/macropad",
@@ -79,11 +74,6 @@ default-members = [
     "model/audio",
     "model/clock",
     "model/doa",
-    "model/hyprland",
-    "model/hyprland-shared",
-    "model/hyprland-dispatch",
-    "model/hyprland-status",
-    "model/hyprland-command",
     "model/http",
     "model/instance-control",
     "model/macropad",
@@ -177,8 +167,8 @@ glib-build-tools = "0.22"
 gio = "0.22"
 gtk4-layer-shell = "0.8"
 hf-hub = "0.5"
-#hyprland = "0.3.13"
-hyprland = { git = "https://github.com/aschaeffer/hyprland-rs", branch = "master" }
+hyprland-ctl-dbus = { path = "../hyprland-ctl-rs/crates/dbus" }
+hyprland-ctl-model = { path = "../hyprland-ctl-rs/crates/model" }
 libpulse-binding = "2.30"
 libloading = "0.9"
 miette = { version = "7.4", features = ["fancy"] }
