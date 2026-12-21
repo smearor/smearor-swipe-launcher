@@ -30,6 +30,8 @@ pub enum AudioCommandAction {
     NextDevice,
     /// Switch to the previous output device
     PreviousDevice,
+    /// Select a specific output device by its sink id (`device_id`)
+    SelectDevice,
     /// Request a status refresh from the audio service
     Refresh,
 }
@@ -81,6 +83,11 @@ impl AudioCommandMessage {
 
     pub fn previous_device() -> Self {
         Self::new(AudioCommandAction::PreviousDevice, Option::None(), Option::None())
+    }
+
+    /// Selects the output device with the given sink id directly.
+    pub fn select_device(device_id: u32) -> Self {
+        Self::new(AudioCommandAction::SelectDevice, Option::None(), Option::Some(device_id))
     }
 
     pub fn refresh() -> Self {

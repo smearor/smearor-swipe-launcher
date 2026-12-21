@@ -158,6 +158,10 @@ impl AudioService {
         let _ = self.command_sender.send(PulseCommand::PreviousDevice);
     }
 
+    pub(crate) fn handle_select_device(&self, device_id: u32) {
+        let _ = self.command_sender.send(PulseCommand::SelectDevice(device_id));
+    }
+
     pub(crate) fn handle_refresh_status(&self) {
         let _ = self.command_sender.send(PulseCommand::RefreshStatus);
     }
@@ -184,6 +188,12 @@ impl MessageHandler<FfiEnvelopePayload<AudioCommandMessage>> for AudioService {
             AudioCommandAction::Unmute => self.handle_unmute(),
             AudioCommandAction::NextDevice => self.handle_next_device(),
             AudioCommandAction::PreviousDevice => self.handle_previous_device(),
+            AudioCommandAction::SelectDevice => {
+                let device_id_opt: Option<u32> = message.device_id.clone().into();
+                if let Some(device_id) = device_id_opt {
+                    self.handle_select_device(device_id);
+                }
+            }
             AudioCommandAction::Refresh => self.handle_refresh_status(),
         }
     }

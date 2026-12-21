@@ -2,6 +2,7 @@ use serde::Deserialize;
 use smearor_swipe_launcher_plugin_api::ActionBindings;
 use smearor_swipe_launcher_plugin_api::ActionKind;
 use smearor_swipe_launcher_plugin_api::DispatchableBinding;
+use smearor_swipe_launcher_plugin_api::SpanConfig;
 use smearor_swipe_launcher_plugin_api::WidgetDimensions;
 use smearor_swipe_launcher_plugin_api::WidgetIcon;
 use smearor_swipe_launcher_plugin_api::WidgetLayout;
@@ -45,6 +46,12 @@ pub struct AudioWidgetConfig {
     /// Action bindings for all input triggers.
     #[serde(flatten)]
     pub actions: ActionBindings,
+    /// Physical placement inside a button span group
+    /// (`span_group` / `span_index` / `span_rows` / `span_cols`) —
+    /// aligns the `Devices` tile grid to the key grid and gives each
+    /// member its own key's select-device action.
+    #[serde(flatten)]
+    pub span: SpanConfig,
 }
 
 impl AudioWidgetConfig {
@@ -73,6 +80,7 @@ impl Default for AudioWidgetConfig {
             mode: WidgetMode::default(),
             metadata: WidgetMetadata::default(),
             actions: ActionBindings::default(),
+            span: SpanConfig::default(),
         }
     }
 }

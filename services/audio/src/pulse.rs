@@ -239,6 +239,27 @@ pub async fn run_pulse_async(
                     pending_refresh = true;
                 }
             }
+            Ok(Some(PulseCommand::SelectDevice(sink_index))) => {
+                let selected = {
+                    if let Ok(s) = pulse_state.lock() {
+                        s.sinks.iter().find(|(idx, _)| *idx == sink_index).map(|(idx, name)| (*idx, name.clone()))
+                    } else {
+                        None
+                    }
+                };
+                if let Some((idx, name)) = selected {
+                    trace!("Command Receiver: set_default_sink to {name}");
+                    context.set_default_sink(&name, |_| {});
+                    if let Ok(mut s) = pulse_state.lock() {
+                        s.default_sink_index = Some(idx);
+                        s.default_sink_name = Some(name);
+                        s.pending_switch = true;
+                    }
+                }
+                if !maybe_refresh(&mut last_refresh_time, &mut mainloop, &mut introspect, &pulse_state, &last_status, &status_sender) {
+                    pending_refresh = true;
+                }
+            }
             Ok(Some(PulseCommand::PreviousDevice)) => {
                 let prev_device = {
                     if let Ok(s) = pulse_state.lock() {

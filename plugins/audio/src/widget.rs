@@ -156,6 +156,25 @@ impl AudioWidget {
         self.set_view(new_view);
     }
 
+    /// In a `Devices`-view span group, selects the output device shown
+    /// on this member's key — the `SpanGrid` maps the member's key
+    /// position to its cell, and the first cell's index addresses the
+    /// device in `output_devices`. Keys holding several cells select
+    /// their first cell's device.
+    fn select_span_device(&self, broadcaster: &MessageBroadcasterInner) {
+        let status = self.last_status.borrow();
+        let Some(status) = status.as_ref() else { return };
+        let Some(member) = self.config.span.member() else { return };
+        let layout = self.config.span.grid_for(status.output_devices.iter().count() as u32);
+        let Some(index) = layout.cells_of_key(member).next().and_then(|cell| layout.cell_grid().index(cell)) else {
+            return;
+        };
+        let Some(device) = status.output_devices.iter().nth(index as usize) else {
+            return;
+        };
+        broadcaster.broadcast_message_to_topic(AudioCommandMessage::select_device(device.id));
+    }
+
     pub(crate) fn select_icon_name(volume: f32, is_muted: bool) -> &'static str {
         crate::atomic::volume_icon_name(volume, is_muted)
     }
@@ -244,7 +263,12 @@ impl DefaultFallback for AudioWidget {
             ActionKind::SwipeDown | ActionKind::ScrollDown => {
                 broadcaster.broadcast_message_to_topic(AudioCommandMessage::volume_down());
             }
-            ActionKind::Click | ActionKind::Hold | ActionKind::CompoundLongpress | ActionKind::Init => {}
+            ActionKind::Click => {
+                if *self.current_view.borrow() == AudioView::Devices && !self.config.span.is_standalone() {
+                    self.select_span_device(broadcaster);
+                }
+            }
+            ActionKind::Hold | ActionKind::CompoundLongpress | ActionKind::Init => {}
             ActionKind::Expand => {
                 self.set_view(AudioView::Expanded);
             }

@@ -9,6 +9,8 @@ pub enum PulseCommand {
     Unmute,
     NextDevice,
     PreviousDevice,
+    /// Set the default sink to the device with the given sink index.
+    SelectDevice(u32),
     RefreshStatus,
     /// Duck the master volume to the given target ratio (0.0–1.0).
     /// Stores the pre-duck volume so it can be restored later.
