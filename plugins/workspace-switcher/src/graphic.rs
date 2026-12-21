@@ -132,7 +132,15 @@ fn render_overview_graphic(width: u32, height: u32, ws_list: &[WorkspaceInfo], c
             })
             .collect();
         let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
-        let grid = TileGrid::new(bounds, Grid::for_items(cells.len() as u32, 3)).with_cells(&cells);
+        // In a span group the host slices the combined raster at key
+        // edges — `SpanConfig::grid_for` aligns cells to that key grid;
+        // standalone keeps the compact three-column overview.
+        let cell_grid = if config.span.is_standalone() {
+            Grid::for_items(cells.len() as u32, 3)
+        } else {
+            config.span.grid_for(cells.len() as u32).cell_grid()
+        };
+        let grid = TileGrid::new(bounds, cell_grid).with_cells(&cells);
         let _ = target.draw_tile_grid(grid);
     });
 
@@ -190,5 +198,35 @@ mod tests {
         let graphic = widget.render_graphic(72, 72);
         let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
         img.save("/tmp/workspace_overview.png").unwrap();
+    }
+
+    /// Dumps the overview rendered as one combined span buffer —
+    /// `span_rows=2, span_cols=2` at 144x144 lays the four workspaces
+    /// out as a 2x2 cell grid (one cell per key) so the host can slice
+    /// each physical key at the 72px edges. A member's key maps back to
+    /// its cells via `SpanGrid::cells_of_key`.
+    /// `cargo test -p smearor-workspace-switcher dump_overview_span -- --ignored`
+    /// writes /tmp/workspace_overview_span.png.
+    #[test]
+    #[ignore]
+    fn dump_overview_span() {
+        let config =
+            PluginConfig::from_str(r#"{"widget":"workspace_switcher","overview":true,"span_group":"ws","span_index":0,"span_rows":2,"span_cols":2}"#).unwrap();
+        let widget = WorkspaceSwitcherWidget::new(config, None).unwrap();
+        *widget.workspaces.borrow_mut() = (1..=4)
+            .map(|index| WorkspaceInfo {
+                workspace_id: index,
+                workspace_name: index.to_string().into(),
+                monitor_index: 0,
+                is_active: index == 3,
+            })
+            .collect();
+        let layout = widget.config.span.grid_for(4);
+        assert_eq!(layout.cell_grid(), Grid::new(2, 2));
+        let member = widget.config.span.member().expect("span_index 0 is in range");
+        assert_eq!(layout.cells_of_key(member).count(), 1);
+        let graphic = widget.render_graphic(144, 144);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/workspace_overview_span.png").unwrap();
     }
 }

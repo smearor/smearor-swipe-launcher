@@ -12,6 +12,7 @@ use gtk4::glib::MainContext;
 use gtk4::prelude::BoxExt;
 use gtk4::prelude::WidgetExt;
 use gtk4::prelude::*;
+use smearor_model_compositor::SwitchWorkspaceMessage;
 use smearor_model_compositor::TOPIC_WORKSPACE_CHANGED;
 use smearor_model_compositor::TOPIC_WORKSPACE_LIFECYCLE;
 use smearor_model_compositor::TOPIC_WORKSPACE_SNAPSHOT;
@@ -169,6 +170,21 @@ impl WorkspaceSwitcherWidget {
         });
     }
 
+    /// In an `overview` span group, switches to the workspace shown on
+    /// this member's key — the `SpanGrid` maps the member's key position
+    /// to its cell, and the first cell's index addresses the workspace.
+    /// Keys holding several cells select their first cell's workspace.
+    fn select_span_workspace(&self, broadcaster: &MessageBroadcasterInner) {
+        let ws_list = self.workspaces.borrow();
+        let Some(member) = self.config.span.member() else { return };
+        let layout = self.config.span.grid_for(ws_list.len() as u32);
+        let Some(index) = layout.cells_of_key(member).next().and_then(|cell| layout.cell_grid().index(cell)) else {
+            return;
+        };
+        let Some(ws) = ws_list.get(index as usize) else { return };
+        broadcaster.broadcast_message_to_topic(SwitchWorkspaceMessage { workspace_id: ws.workspace_id });
+    }
+
     fn update_ui(&self) {
         let workspaces = self.workspaces.clone();
         let current_view = self.current_view.clone();
@@ -190,7 +206,7 @@ impl WorkspaceSwitcherWidget {
 }
 
 impl DefaultFallback for WorkspaceSwitcherWidget {
-    fn default_fallback(&self, kind: &ActionKind, _broadcaster: &MessageBroadcasterInner) {
+    fn default_fallback(&self, kind: &ActionKind, broadcaster: &MessageBroadcasterInner) {
         match kind {
             ActionKind::SwipeUp | ActionKind::ScrollUp | ActionKind::MiddleClick => {
                 self.next_view();
@@ -198,8 +214,12 @@ impl DefaultFallback for WorkspaceSwitcherWidget {
             ActionKind::SwipeDown | ActionKind::ScrollDown => {
                 self.prev_view();
             }
-            ActionKind::Click
-            | ActionKind::DoublePress
+            ActionKind::Click => {
+                if self.config.overview && !self.config.span.is_standalone() {
+                    self.select_span_workspace(broadcaster);
+                }
+            }
+            ActionKind::DoublePress
             | ActionKind::Longpress
             | ActionKind::RightClick
             | ActionKind::Hold

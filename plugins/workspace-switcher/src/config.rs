@@ -3,6 +3,7 @@ use smearor_model_widget::AtomicWidgetConfig;
 use smearor_swipe_launcher_plugin_api::ActionBindings;
 use smearor_swipe_launcher_plugin_api::ActionKind;
 use smearor_swipe_launcher_plugin_api::DispatchableBinding;
+use smearor_swipe_launcher_plugin_api::SpanConfig;
 use smearor_swipe_launcher_plugin_api::WidgetDimensions;
 use smearor_swipe_launcher_plugin_api::WidgetIcon;
 use smearor_swipe_launcher_plugin_api::WidgetLayout;
@@ -72,6 +73,14 @@ pub struct WorkspaceSwitcherConfig {
     #[serde(flatten)]
     #[builder(default)]
     pub actions: ActionBindings,
+
+    /// Physical placement inside a button span group
+    /// (`span_group` / `span_index` / `span_rows` / `span_cols`) —
+    /// aligns the `overview` tile grid to the key grid and gives each
+    /// member its own key's workspace action.
+    #[serde(flatten)]
+    #[builder(default)]
+    pub span: SpanConfig,
 }
 
 impl Default for WorkspaceSwitcherConfig {
@@ -89,6 +98,7 @@ impl Default for WorkspaceSwitcherConfig {
             default_icon: "nf-md-monitor".to_string(),
             metadata: WidgetMetadata::default(),
             actions: ActionBindings::default(),
+            span: SpanConfig::default(),
         }
     }
 }
