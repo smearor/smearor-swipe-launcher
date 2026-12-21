@@ -28,4 +28,5 @@ widget_factory_plugin_graphic! {
     "weather_humidity" => weather_humidity_widget => WeatherAtomicWidget,
     "weather_air_pollution" => weather_air_pollution_widget => WeatherAtomicWidget,
     "weather_pressure" => weather_pressure_widget => WeatherAtomicWidget,
+    "weather_forecast_grid" => weather_forecast_grid_widget => WeatherAtomicWidget,
 }

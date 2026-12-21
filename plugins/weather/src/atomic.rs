@@ -22,6 +22,7 @@ use smearor_swipe_launcher_plugin_api::ViewData;
 use smearor_swipe_launcher_plugin_api::WidgetIconRendering;
 use smearor_swipe_launcher_plugin_api::apply_text_color;
 use smearor_swipe_launcher_plugin_api::atomic_widget_impl;
+use smearor_weather_model::DailyForecast;
 use smearor_weather_model::TOPIC_STATUS;
 use smearor_weather_model::WeatherCode;
 use smearor_weather_model::WeatherCommandMessage;
@@ -64,6 +65,9 @@ pub enum AtomicView {
     AirPollution,
     /// Atmospheric pressure.
     Pressure,
+    /// Forecast strip — current conditions and the two daily forecasts
+    /// as one `Stack` cell per span key (icon + temperature).
+    ForecastGrid,
 }
 
 impl FromStr for AtomicView {
@@ -86,6 +90,7 @@ impl FromStr for AtomicView {
             "weather_humidity" => Ok(Self::Humidity),
             "weather_air_pollution" => Ok(Self::AirPollution),
             "weather_pressure" => Ok(Self::Pressure),
+            "weather_forecast_grid" => Ok(Self::ForecastGrid),
             _ => Err(format!("Unknown weather atomic view: {s}")),
         }
     }
@@ -162,6 +167,11 @@ impl AtomicView {
                 let icon = code.icon_day_night(true).to_string();
                 let label = WeatherLabel::Tomorrow.localized_label(locale).to_string();
                 ViewData::new(icon, format!("{max} / {min}"), label)
+            }
+            Self::ForecastGrid => {
+                let today = format_min_max(&status.daily.today, &override_data);
+                let code = WeatherCode::from_code(status.daily.today.weather_code.as_ref().copied().unwrap_or(999));
+                ViewData::new(code.icon_day_night(true).to_string(), today, WeatherLabel::Forecast.localized_label(locale).to_string())
             }
             Self::UvIndex => {
                 let uv = status
@@ -476,7 +486,109 @@ atomic_widget_impl! {
     default_main: "--",
     default_info: "Loading...",
     refresh_command: WeatherCommandMessage::refresh(),
+    graphic_renderer: true,
     extra_message_types: [FfiEnvelopePayload<PersonalizationStatusMessage>]
+}
+
+/// Formats a daily forecast's max/min as `"24°/16°C"` — the leading
+/// temperature drops its unit letter to keep the cell text short.
+fn format_min_max(day: &DailyForecast, override_data: &PersonalizationOverride) -> String {
+    let max = day
+        .temperature_max
+        .as_ref()
+        .copied()
+        .map(|t| override_data.format_temperature_with_unit(t).trim_end_matches(['C', 'F']).to_string());
+    let min = day.temperature_min.as_ref().copied().map(|t| override_data.format_temperature_with_unit(t));
+    match (max, min) {
+        (Some(max), Some(min)) => format!("{max}/{min}"),
+        (Some(max), None) => max,
+        (None, Some(min)) => min,
+        (None, None) => "--".to_string(),
+    }
+}
+
+impl smearor_swipe_launcher_plugin_api::AtomicGraphicRenderer for WeatherAtomicWidget {
+    /// Renders the `ForecastGrid` view — current conditions plus the two
+    /// daily forecasts as `Stack` cells aligned to the span's key grid,
+    /// one cell per key. Other views return `false` and fall back to the
+    /// default icon+text pipeline.
+    fn render_graphic(&self, pixels: &mut [u8], width: u32, height: u32) -> bool {
+        use smearor_commons_drawing::DrawIndicatorOps;
+        use smearor_commons_drawing::TileCell;
+        use smearor_commons_drawing::TileGrid;
+        use smearor_commons_drawing::TileIcon;
+        use smearor_commons_drawing::TileText;
+        use smearor_commons_geometry::Pixels;
+        use smearor_commons_geometry::Rect;
+        use smearor_commons_geometry::Vec2;
+        use smearor_render_utils::COLOR_TEXT_ACTIVE;
+        use smearor_render_utils::draw_specs;
+        use smearor_render_utils::label_font;
+        use smearor_render_utils::nerd_font;
+        use smearor_render_utils::spec_color;
+        use smearor_render_utils::text_color;
+
+        if self.view != AtomicView::ForecastGrid {
+            return false;
+        }
+        let status = self.latest_status.borrow();
+        let Some(status) = status.as_ref() else { return false };
+        if !status.success || status.is_stale {
+            return false;
+        }
+
+        let override_data = self.personalization.borrow().clone();
+        let current_code = WeatherCode::from_code(status.current.weather_code.as_ref().copied().unwrap_or(999));
+        let current_icon = current_code.icon_day_night(status.current.is_day.as_ref().copied().unwrap_or(true)).to_string();
+        let current_temp = status
+            .current
+            .temperature
+            .as_ref()
+            .copied()
+            .map(|t| override_data.format_temperature_with_unit(t))
+            .unwrap_or_else(|| "--".to_string());
+        let cells_content = [
+            (current_icon, current_temp),
+            (
+                WeatherCode::from_code(status.daily.today.weather_code.as_ref().copied().unwrap_or(999))
+                    .icon_day_night(true)
+                    .to_string(),
+                format_min_max(&status.daily.today, &override_data),
+            ),
+            (
+                WeatherCode::from_code(status.daily.tomorrow.weather_code.as_ref().copied().unwrap_or(999))
+                    .icon_day_night(true)
+                    .to_string(),
+                format_min_max(&status.daily.tomorrow, &override_data),
+            ),
+        ];
+
+        smearor_render_utils::fill_background(pixels, width, height, smearor_render_utils::background_color(false));
+        draw_specs(pixels, width, height, |target| {
+            let text_col = spec_color(text_color(false));
+            let accent = spec_color(COLOR_TEXT_ACTIVE);
+            let cells: Vec<TileCell> = cells_content
+                .iter()
+                .enumerate()
+                .map(|(i, (icon_name, text))| {
+                    let icon_char = resolve_codepoint(icon_name).unwrap_or('\u{f07b}');
+                    // The current-conditions cell anchors "now" — accent its icon.
+                    let icon_col = if i == 0 { accent } else { text_col };
+                    TileCell::Stack {
+                        icon: TileIcon::new(icon_char)
+                            .with_font(nerd_font().expect("nerd font embedded"))
+                            .with_color(icon_col),
+                        text: TileText::new(text.as_str(), text_col).with_font(label_font().expect("label font embedded")),
+                    }
+                })
+                .collect();
+            let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
+            let layout = self.config.span.grid_for(cells.len() as u32);
+            let grid = TileGrid::new(bounds, layout.cell_grid()).with_cells(&cells);
+            let _ = target.draw_tile_grid(grid);
+        });
+        true
+    }
 }
 
 impl MessageHandler<FfiEnvelopePayload<PersonalizationStatusMessage>> for WeatherAtomicWidget {
@@ -495,5 +607,73 @@ impl MessageHandler<FfiEnvelopePayload<PersonalizationStatusMessage>> for Weathe
         if let Some(ref status) = *self.latest_status.borrow() {
             self.update_ui(status);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use smearor_swipe_launcher_plugin_api::GraphicRenderer;
+    use smearor_weather_model::CurrentWeather;
+    use smearor_weather_model::DailyForecast;
+    use smearor_weather_model::DailyForecastData;
+
+    /// Dumps the `ForecastGrid` span — `span_cols=3` at 216x72 lays the
+    /// current / today / tomorrow cells out one `Stack` cell per key:
+    /// weather icon over its temperature text, the current cell's icon
+    /// accented. Rendered under `render_mode = "graphic_only"`.
+    /// `cargo test -p smearor-weather-widget dump_forecast_grid -- --ignored`
+    /// writes /tmp/weather_forecast_grid.png.
+    #[test]
+    #[ignore]
+    fn dump_forecast_grid() {
+        let config = PluginConfig::from_str(
+            r#"{"widget":"weather_forecast_grid","render_mode":"graphic_only","span_group":"forecast","span_index":0,"span_rows":1,"span_cols":3}"#,
+        )
+        .unwrap();
+        let widget = WeatherAtomicWidget::new(config, None).unwrap();
+
+        let day = |code: u16, max: f32, min: f32| DailyForecast {
+            weather_code: stabby::option::Option::Some(code),
+            temperature_max: stabby::option::Option::Some(max),
+            temperature_min: stabby::option::Option::Some(min),
+            ..Default::default()
+        };
+        let mut status = WeatherStatusMessage::new(52.5, 13.4);
+        status.success = true;
+        status.current = CurrentWeather {
+            temperature: stabby::option::Option::Some(12.0),
+            weather_code: stabby::option::Option::Some(3),
+            is_day: stabby::option::Option::Some(true),
+            ..Default::default()
+        };
+        status.daily = DailyForecastData {
+            today: day(61, 15.0, 8.0),
+            tomorrow: day(0, 19.0, 9.0),
+        };
+        *widget.latest_status.borrow_mut() = Some(status);
+
+        let layout = widget.config.span.grid_for(3);
+        assert_eq!(layout.cell_grid(), smearor_commons_geometry::Grid::new(3, 1));
+        let graphic = GraphicRenderer::render_graphic(&widget, 216, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/weather_forecast_grid.png").unwrap();
+    }
+}
+
+#[cfg(test)]
+mod dbg_tests {
+    use super::*;
+
+    #[test]
+    fn probe_format() {
+        let day = DailyForecast {
+            temperature_max: stabby::option::Option::Some(19.0),
+            temperature_min: stabby::option::Option::Some(9.0),
+            ..Default::default()
+        };
+        let o = PersonalizationOverride::default();
+        println!("min_max='{}'", format_min_max(&day, &o));
+        println!("unit='{}'", o.format_temperature_with_unit(12.0));
     }
 }

@@ -22,6 +22,7 @@ serde_json = { workspace = true }
 smearor-model-mcp = { path = "../../model/mcp" }
 smearor-model-widget = { path = "../../model/widget" }
 smearor-personalization-model = { path = "../../model/personalization" }
+smearor-commons-drawing = { workspace = true }
 smearor-commons-geometry = { workspace = true }
 smearor-render-utils = { path = "../render-utils" }
 smearor-weather-model = { path = "../../model/weather" }
@@ -30,6 +31,9 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 typed-builder = { workspace = true }
+
+[dev-dependencies]
+image = { workspace = true }
 
 [package.metadata.deb]
 name = "smearor-plugin-weather"

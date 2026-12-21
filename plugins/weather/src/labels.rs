@@ -14,6 +14,7 @@ pub enum WeatherLabel {
     RainChance,
     RainAmount,
     Precipitation,
+    Forecast,
 }
 
 impl WeatherLabel {
@@ -42,6 +43,7 @@ impl WeatherLabel {
             WeatherLabel::RainChance => "Rain Chance",
             WeatherLabel::RainAmount => "Rain Amount",
             WeatherLabel::Precipitation => "Precipitation",
+            WeatherLabel::Forecast => "Forecast",
         }
     }
 
@@ -58,6 +60,7 @@ impl WeatherLabel {
             WeatherLabel::RainChance => "Regenwahrsch.",
             WeatherLabel::RainAmount => "Regenmenge",
             WeatherLabel::Precipitation => "Niederschlag",
+            WeatherLabel::Forecast => "Vorhersage",
         }
     }
 
@@ -74,6 +77,7 @@ impl WeatherLabel {
             WeatherLabel::RainChance => "Risque de pluie",
             WeatherLabel::RainAmount => "Pr\u{e9}cipitations",
             WeatherLabel::Precipitation => "Pr\u{e9}cipitation",
+            WeatherLabel::Forecast => "Pr\u{e9}visions",
         }
     }
 
@@ -90,6 +94,7 @@ impl WeatherLabel {
             WeatherLabel::RainChance => "Prob. de lluvia",
             WeatherLabel::RainAmount => "Cantidad de lluvia",
             WeatherLabel::Precipitation => "Precipitaci\u{f3}n",
+            WeatherLabel::Forecast => "Pron\u{f3}stico",
         }
     }
 
@@ -106,6 +111,7 @@ impl WeatherLabel {
             WeatherLabel::RainChance => "Prob. di pioggia",
             WeatherLabel::RainAmount => "Quantit\u{e0} di pioggia",
             WeatherLabel::Precipitation => "Precipitazione",
+            WeatherLabel::Forecast => "Previsioni",
         }
     }
 }
