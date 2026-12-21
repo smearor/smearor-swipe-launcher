@@ -224,6 +224,7 @@ ashpd = { version = "0.13", default-features = false, features = ["location", "s
 iana-time-zone = "0.1"
 sys-locale = "0.3"
 smearor-commons-buffer = { git = "https://github.com/smearor/smearor-commons.git" }
+smearor-commons-dbus = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-color = { git = "https://github.com/smearor/smearor-commons.git", features = ["gtk4"] }
 smearor-commons-drawing = { git = "https://github.com/smearor/smearor-commons.git" }
 smearor-commons-font = { git = "https://github.com/smearor/smearor-commons.git" }

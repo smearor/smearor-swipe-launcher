@@ -6,10 +6,13 @@
 
 use std::str::FromStr;
 
+use gtk4::glib::MainContext;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
+use smearor_commons_dbus::DbusCall;
+use tracing::warn;
 
 use crate::MessageBroadcasterInner;
 
@@ -227,14 +230,19 @@ pub struct ActionBinding {
     /// Used by the Voice Assistant LLM to select the correct tool call.
     /// Example: `"Turns the living room light on (red)"`.
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when this action is triggered.
+    ///
+    /// Dispatched on the GLib main context instead of broadcasting a message —
+    /// independent of `topic`/`payload`, both may be configured together.
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     pub mode: BindingMode,
 }
 
 impl ActionBinding {
-    /// Returns `true` if this binding has both a topic and a payload configured.
+    /// Returns `true` if this binding has a `topic`+`payload` pair or a `dbus` call configured.
     pub fn is_configured(&self) -> bool {
-        self.topic.is_some() && self.payload.is_some()
+        (self.topic.is_some() && self.payload.is_some()) || self.dbus.is_some()
     }
 
     /// Resolves this binding into a `ResolvedAction` for broadcasting.
@@ -252,6 +260,8 @@ impl ActionBinding {
     /// If the binding is not configured, this is a no-op.
     /// If `instance` is set, broadcasts to that specific instance.
     /// Otherwise, broadcasts to all instances.
+    /// A configured `dbus` call is invoked on the GLib main context,
+    /// independently of the broadcast.
     pub fn dispatch(&self, broadcaster: &MessageBroadcasterInner) {
         if let Some(resolved) = self.resolve() {
             if let Some(instance) = resolved.instance {
@@ -259,6 +269,13 @@ impl ActionBinding {
             } else {
                 broadcaster.broadcast_string(&resolved.topic, &resolved.payload.to_string());
             }
+        }
+        if let Some(call) = self.dbus.clone() {
+            MainContext::default().spawn_local(async move {
+                if let Err(error) = call.invoke().await {
+                    warn!("dbus action `{}.{}` on `{}` failed: {error}", call.interface, call.method, call.destination);
+                }
+            });
         }
     }
 
@@ -326,6 +343,9 @@ pub struct ClickBinding {
     /// Human-readable description of what the click action does.
     #[serde(rename = "click_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the click action is triggered.
+    #[serde(rename = "click_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "click_mode")]
     pub mode: BindingMode,
@@ -350,6 +370,9 @@ pub struct LongpressBinding {
     /// Human-readable description of what the longpress action does.
     #[serde(rename = "longpress_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the longpress action is triggered.
+    #[serde(rename = "longpress_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "longpress_mode")]
     pub mode: BindingMode,
@@ -374,6 +397,9 @@ pub struct HoldBinding {
     /// Human-readable description of what the hold action does.
     #[serde(rename = "hold_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the hold action is triggered.
+    #[serde(rename = "hold_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "hold_mode")]
     pub mode: BindingMode,
@@ -398,6 +424,9 @@ pub struct DoublePressBinding {
     /// Human-readable description of what the double press action does.
     #[serde(rename = "double_press_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the double_press action is triggered.
+    #[serde(rename = "double_press_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "double_press_mode")]
     pub mode: BindingMode,
@@ -422,6 +451,9 @@ pub struct SwipeUpBinding {
     /// Human-readable description of what the swipe-up action does.
     #[serde(rename = "swipe_up_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the swipe_up action is triggered.
+    #[serde(rename = "swipe_up_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "swipe_up_mode")]
     pub mode: BindingMode,
@@ -446,6 +478,9 @@ pub struct SwipeDownBinding {
     /// Human-readable description of what the swipe-down action does.
     #[serde(rename = "swipe_down_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the swipe_down action is triggered.
+    #[serde(rename = "swipe_down_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "swipe_down_mode")]
     pub mode: BindingMode,
@@ -470,6 +505,9 @@ pub struct RightClickBinding {
     /// Human-readable description of what the right-click action does.
     #[serde(rename = "right_click_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the right_click action is triggered.
+    #[serde(rename = "right_click_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "right_click_mode")]
     pub mode: BindingMode,
@@ -494,6 +532,9 @@ pub struct MiddleClickBinding {
     /// Human-readable description of what the middle-click action does.
     #[serde(rename = "middle_click_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the middle_click action is triggered.
+    #[serde(rename = "middle_click_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "middle_click_mode")]
     pub mode: BindingMode,
@@ -518,6 +559,9 @@ pub struct ScrollUpBinding {
     /// Human-readable description of what the scroll-up action does.
     #[serde(rename = "scroll_up_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the scroll_up action is triggered.
+    #[serde(rename = "scroll_up_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "scroll_up_mode")]
     pub mode: BindingMode,
@@ -542,6 +586,9 @@ pub struct ScrollDownBinding {
     /// Human-readable description of what the scroll-down action does.
     #[serde(rename = "scroll_down_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the scroll_down action is triggered.
+    #[serde(rename = "scroll_down_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "scroll_down_mode")]
     pub mode: BindingMode,
@@ -566,6 +613,9 @@ pub struct CompoundLongpressBinding {
     /// Human-readable description of what the compound longpress action does.
     #[serde(rename = "compound_longpress_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the compound_longpress action is triggered.
+    #[serde(rename = "compound_longpress_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "compound_longpress_mode")]
     pub mode: BindingMode,
@@ -590,6 +640,9 @@ pub struct InitBinding {
     /// Human-readable description of what the init action does.
     #[serde(rename = "init_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the init action is triggered.
+    #[serde(rename = "init_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "init_mode")]
     pub mode: BindingMode,
@@ -614,6 +667,9 @@ pub struct ExpandBinding {
     /// Human-readable description of what the expand action does.
     #[serde(rename = "expand_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the expand action is triggered.
+    #[serde(rename = "expand_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "expand_mode")]
     pub mode: BindingMode,
@@ -638,6 +694,9 @@ pub struct CollapseBinding {
     /// Human-readable description of what the collapse action does.
     #[serde(rename = "collapse_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the collapse action is triggered.
+    #[serde(rename = "collapse_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "collapse_mode")]
     pub mode: BindingMode,
@@ -662,6 +721,9 @@ pub struct ToggleViewBinding {
     /// Human-readable description of what the toggle_view action does.
     #[serde(rename = "toggle_view_description")]
     pub description: Option<String>,
+    /// Generic D-Bus call invoked when the toggle_view action is triggered.
+    #[serde(rename = "toggle_view_dbus")]
+    pub dbus: Option<DbusCall>,
     /// Dispatch mode: `replace` (default) or `supplement`.
     #[serde(rename = "toggle_view_mode")]
     pub mode: BindingMode,
@@ -687,13 +749,14 @@ macro_rules! impl_as_binding {
                     payload: self.payload.clone(),
                     instance: self.instance.clone(),
                     description: self.description.clone(),
+                    dbus: self.dbus.clone(),
                     mode: self.mode,
                 }
             }
 
-            /// Returns `true` if this binding has both a topic and a payload configured.
+            /// Returns `true` if this binding has a `topic`+`payload` pair or a `dbus` call configured.
             pub fn is_configured(&self) -> bool {
-                self.topic.is_some() && self.payload.is_some()
+                (self.topic.is_some() && self.payload.is_some()) || self.dbus.is_some()
             }
 
             /// Returns `true` if this binding is in supplement mode.
@@ -726,7 +789,7 @@ macro_rules! impl_as_binding {
 
         impl $crate::action::DispatchableBinding for $name {
             fn is_configured(&self) -> bool {
-                self.topic.is_some() && self.payload.is_some()
+                (self.topic.is_some() && self.payload.is_some()) || self.dbus.is_some()
             }
 
             fn is_supplement(&self) -> bool {
@@ -882,6 +945,7 @@ mod tests {
             payload: Some(Value::String("payload".to_string())),
             instance: Some("instance1".to_string()),
             description: None,
+            dbus: None,
             mode: BindingMode::default(),
         };
         let resolved = configured.resolve().unwrap();
@@ -989,6 +1053,7 @@ longpress_instance = "instance1"
             payload: Some(Value::Null),
             instance: Some("inst".to_string()),
             description: Some("desc".to_string()),
+            dbus: None,
             mode: BindingMode::default(),
         };
         let action = binding.as_binding();
@@ -1011,6 +1076,7 @@ longpress_instance = "instance1"
             payload: Some(Value::Null),
             instance: None,
             description: None,
+            dbus: None,
             mode: BindingMode::Replace,
         };
         assert!(!replace_binding.is_supplement());
@@ -1020,6 +1086,7 @@ longpress_instance = "instance1"
             payload: Some(Value::Null),
             instance: None,
             description: None,
+            dbus: None,
             mode: BindingMode::Supplement,
         };
         assert!(supplement_binding.is_supplement());
@@ -1032,6 +1099,7 @@ longpress_instance = "instance1"
             payload: Some(Value::Null),
             instance: None,
             description: None,
+            dbus: None,
             mode: BindingMode::Replace,
         };
         assert!(!replace.is_supplement());
@@ -1041,9 +1109,28 @@ longpress_instance = "instance1"
             payload: Some(Value::Null),
             instance: None,
             description: None,
+            dbus: None,
             mode: BindingMode::Supplement,
         };
         assert!(supplement.is_supplement());
+    }
+
+    #[test]
+    fn test_click_binding_dbus() {
+        let toml_str = r#"
+click_dbus = { destination = "io.smearor.HyprlandCtl", path = "/io/smearor/HyprlandCtl", interface = "io.smearor.HyprlandCtl1", method = "Dispatch", args = ["togglefloating"] }
+"#;
+        #[derive(Debug, Default, Deserialize)]
+        #[serde(default)]
+        struct TestConfig {
+            #[serde(flatten)]
+            click: ClickBinding,
+        }
+        let config: TestConfig = toml::from_str(toml_str).unwrap();
+        assert!(config.click.is_configured());
+        let call = config.click.dbus.unwrap();
+        assert_eq!(call.method, "Dispatch");
+        assert_eq!(call.args.len(), 1);
     }
 
     #[test]
