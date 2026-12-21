@@ -23,6 +23,8 @@ pub enum SysinfoLabel {
     Uptime,
     /// Load average label.
     Load,
+    /// Multi-metric overview label.
+    Overview,
 }
 
 impl SysinfoLabel {
@@ -50,6 +52,7 @@ impl SysinfoLabel {
             SysinfoLabel::Battery => "Battery",
             SysinfoLabel::Uptime => "Uptime",
             SysinfoLabel::Load => "Load",
+            SysinfoLabel::Overview => "Overview",
         }
     }
 
@@ -65,6 +68,7 @@ impl SysinfoLabel {
             SysinfoLabel::Battery => "Akku",
             SysinfoLabel::Uptime => "Laufzeit",
             SysinfoLabel::Load => "Last",
+            SysinfoLabel::Overview => "Übersicht",
         }
     }
 
@@ -80,6 +84,7 @@ impl SysinfoLabel {
             SysinfoLabel::Battery => "Batterie",
             SysinfoLabel::Uptime => "Disponibilit\u{e9}",
             SysinfoLabel::Load => "Charge",
+            SysinfoLabel::Overview => "Vue d'ensemble",
         }
     }
 
@@ -95,6 +100,7 @@ impl SysinfoLabel {
             SysinfoLabel::Battery => "Bater\u{ed}a",
             SysinfoLabel::Uptime => "Tiempo activo",
             SysinfoLabel::Load => "Carga",
+            SysinfoLabel::Overview => "Resumen",
         }
     }
 
@@ -110,6 +116,7 @@ impl SysinfoLabel {
             SysinfoLabel::Battery => "Batteria",
             SysinfoLabel::Uptime => "Tempo attivo",
             SysinfoLabel::Load => "Carico",
+            SysinfoLabel::Overview => "Panoramica",
         }
     }
 }

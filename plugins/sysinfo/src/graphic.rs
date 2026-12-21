@@ -10,8 +10,14 @@ use crate::temperature::widget::TemperatureWidget;
 use crate::uptime::widget::UptimeWidget;
 use smearor_commons_drawing::DrawIndicatorOps;
 use smearor_commons_drawing::Gauge;
+use smearor_commons_drawing::TileCell;
+use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileIcon;
+use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Grid;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
 use smearor_commons_geometry::Vec2;
 use smearor_render_utils::COLOR_STATE_OFF;
 use smearor_render_utils::COLOR_TEXT;
@@ -20,6 +26,8 @@ use smearor_render_utils::background_color;
 use smearor_render_utils::draw_specs;
 use smearor_render_utils::draw_status_tile;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::label_font;
+use smearor_render_utils::nerd_font;
 use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::spec_color;
 use smearor_render_utils::status_tile;
@@ -79,6 +87,103 @@ fn render_view_data_to_graphic(width: u32, height: u32, view_data: ViewData, ico
 
 fn loading_view_data(icon: &str) -> ViewData {
     ViewData::error(icon.to_string(), "Loading...".to_string())
+}
+
+/// Renders the `Multi` view — a 2x2 `TileGrid` of `Stack` cells
+/// (CPU / Memory / Temperature / Battery). A metric that has not
+/// reported yet renders dimmed as `--`.
+fn render_multi_grid_to_graphic(
+    width: u32,
+    height: u32,
+    cpu: &Option<smearor_sysinfo_model::CpuStatusMessage>,
+    memory: &Option<smearor_sysinfo_model::MemoryStatusMessage>,
+    battery: &Option<smearor_sysinfo_model::BatteryStatusMessage>,
+    override_data: &crate::personalization::PersonalizationOverride,
+) -> FfiGraphic {
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    fill_background(&mut pixels, width, height, background_color(false));
+
+    draw_specs(&mut pixels, width, height, |target| {
+        let text_col = spec_color(text_color(false));
+        let dim_col = spec_color(COLOR_STATE_OFF);
+        fn cell<'a>(
+            icon: &'a str,
+            color: Option<smearor_swipe_launcher_plugin_api::Color>,
+            text: &'a str,
+            text_col: smearor_commons_color::Color<f64>,
+            dim_col: smearor_commons_color::Color<f64>,
+        ) -> TileCell<'a> {
+            let color = color.map(|c| c.to_rgba()).unwrap_or(COLOR_STATE_OFF);
+            TileCell::Stack {
+                icon: TileIcon::new(resolve_codepoint(icon).unwrap_or('\u{f2db}'))
+                    .with_font(nerd_font().expect("nerd font embedded"))
+                    .with_color(spec_color(color)),
+                text: TileText::new(text, if color == COLOR_STATE_OFF { dim_col } else { text_col }).with_font(label_font().expect("label font embedded")),
+            }
+        }
+
+        let cpu_text = cpu.as_ref().map(|s| format!("{:.0}%", s.cpu_usage.clamp(0.0, 100.0)));
+        let memory_text = memory.as_ref().map(|s| format!("{:.0}%", s.memory_usage.clamp(0.0, 100.0)));
+        let temperature = cpu.as_ref().and_then(|s| s.cpu_temperature.as_ref().copied().into());
+        let temperature_text = temperature.map(|t| override_data.format_temperature(t));
+        let battery_text = battery.as_ref().map(|s| format!("{:.0}%", s.level.clamp(0.0, 100.0)));
+
+        let cpu_cell = match cpu.as_ref().map(|s| s.cpu_usage.clamp(0.0, 100.0)) {
+            Some(usage) => cell(
+                "nf-fae-chip",
+                UsageLevel::from_percent(usage).get_icon_color(),
+                cpu_text.as_deref().unwrap_or("--"),
+                text_col,
+                dim_col,
+            ),
+            None => cell("nf-fae-chip", None, "--", text_col, dim_col),
+        };
+        let memory_cell = match memory.as_ref().map(|s| s.memory_usage.clamp(0.0, 100.0)) {
+            Some(usage) => cell(
+                "nf-md-memory",
+                UsageLevel::from_percent(usage).get_icon_color(),
+                memory_text.as_deref().unwrap_or("--"),
+                text_col,
+                dim_col,
+            ),
+            None => cell("nf-md-memory", None, "--", text_col, dim_col),
+        };
+        let temp_cell = match temperature {
+            Some(temp) => cell(
+                "nf-fa-thermometer_half",
+                SysinfoTemperatureLevel::from_celsius(temp).get_icon_color(),
+                temperature_text.as_deref().unwrap_or("--"),
+                text_col,
+                dim_col,
+            ),
+            None => cell("nf-fa-thermometer_empty", None, "--", text_col, dim_col),
+        };
+        let battery_cell = match battery {
+            Some(s) => {
+                let level = s.level.clamp(0.0, 100.0);
+                let icon = match s.status {
+                    BatteryStatus::Charging => "nf-md-battery_charging",
+                    BatteryStatus::Full => "nf-md-battery",
+                    BatteryStatus::Discharging => "nf-md-battery_alert",
+                    BatteryStatus::Unknown => "nf-md-battery",
+                };
+                cell(
+                    icon,
+                    BatteryLevel::from_status(level, s.status).get_icon_color(),
+                    battery_text.as_deref().unwrap_or("--"),
+                    text_col,
+                    dim_col,
+                )
+            }
+            None => cell("nf-md-battery", None, "--", text_col, dim_col),
+        };
+
+        let cells = [cpu_cell, memory_cell, temp_cell, battery_cell];
+        let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
+        let _ = target.draw_tile_grid(TileGrid::new(bounds, Grid::new(2, 2)).with_cells(&cells));
+    });
+
+    FfiGraphic::from_pixels(width, height, pixels)
 }
 
 impl GraphicRenderer for CpuWidget {
@@ -291,6 +396,17 @@ impl GraphicRenderer for SysinfoMultiWidget {
         let view = self.config.views.get(view_index).copied().unwrap_or(smearor_sysinfo_model::SysinfoView::Cpu);
         let override_data = self.personalization.borrow().clone();
 
+        if view == smearor_sysinfo_model::SysinfoView::Multi {
+            return render_multi_grid_to_graphic(
+                width,
+                height,
+                &self.latest_cpu.borrow(),
+                &self.latest_memory.borrow(),
+                &self.latest_battery.borrow(),
+                &override_data,
+            );
+        }
+
         let view_data = render_multi_view(
             view,
             &self.latest_cpu.borrow(),
@@ -329,5 +445,26 @@ mod tests {
         let graphic = widget.render_graphic(72, 72);
         let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
         img.save("/tmp/sysinfo_cpu.png").unwrap();
+    }
+
+    /// Dumps the `Multi` view — an injected CPU/Memory/Battery status
+    /// renders the 2x2 `TileGrid` of `Stack` cells.
+    /// `cargo test -p smearor-sysinfo-widget dump_multi -- --ignored`
+    /// writes /tmp/sysinfo_multi.png.
+    #[test]
+    #[ignore]
+    fn dump_multi() {
+        use smearor_sysinfo_model::BatteryStatus;
+        use smearor_sysinfo_model::BatteryStatusMessage;
+        use smearor_sysinfo_model::MemoryStatusMessage;
+
+        let config = PluginConfig::from_str(r#"{"widget":"sysinfo","views":["Multi"]}"#).unwrap();
+        let widget = SysinfoMultiWidget::new(config, None).unwrap();
+        *widget.latest_cpu.borrow_mut() = Some(CpuStatusMessage::new(62.0, stabby::option::Option::Some(48.0), stabby::vec::Vec::new()));
+        *widget.latest_memory.borrow_mut() = Some(MemoryStatusMessage::new(71.0, 16_000_000_000, 11_000_000_000, 5_000_000_000));
+        *widget.latest_battery.borrow_mut() = Some(BatteryStatusMessage::new(83.0, BatteryStatus::Charging));
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/sysinfo_multi.png").unwrap();
     }
 }

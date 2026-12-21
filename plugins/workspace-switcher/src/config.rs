@@ -48,6 +48,12 @@ pub struct WorkspaceSwitcherConfig {
     #[builder(default = true)]
     pub(crate) show_scrollbar: bool,
 
+    /// Whether the graphic path renders all workspaces as a tile grid
+    /// (active workspace accented) instead of the current workspace's
+    /// icon + label + scrollbar.
+    #[builder(default)]
+    pub(crate) overview: bool,
+
     /// Map of workspace IDs (as strings) to Nerd Font icon class names.
     /// Example: `{ "1" = "nf-md-numeric-1", "2" = "nf-md-numeric-2" }`
     #[builder(default)]
@@ -78,6 +84,7 @@ impl Default for WorkspaceSwitcherConfig {
             mode: WidgetMode::default(),
             show_label: true,
             show_scrollbar: true,
+            overview: false,
             icon_map: HashMap::new(),
             default_icon: "nf-md-monitor".to_string(),
             metadata: WidgetMetadata::default(),

@@ -135,6 +135,7 @@ impl Default for SysinfoMultiWidgetConfig {
                 SysinfoView::NetworkUpload,
                 SysinfoView::Uptime,
                 SysinfoView::Load,
+                SysinfoView::Multi,
             ],
             actions: ActionBindings::default(),
             metadata: WidgetMetadata::default(),

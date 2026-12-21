@@ -1,14 +1,29 @@
+use crate::config::WorkspaceSwitcherConfig;
 use crate::widget::WorkspaceSwitcherWidget;
 use smearor_commons_drawing::DrawIndicatorOps;
 use smearor_commons_drawing::ProgressBar;
+use smearor_commons_drawing::TileCell;
+use smearor_commons_drawing::TileGrid;
+use smearor_commons_drawing::TileIcon;
+use smearor_commons_drawing::TileText;
 use smearor_commons_geometry::Fraction;
+use smearor_commons_geometry::Grid;
 use smearor_commons_geometry::Pixels;
+use smearor_commons_geometry::Rect;
+use smearor_commons_geometry::Vec2;
+use smearor_model_compositor::WorkspaceInfo;
+use smearor_render_utils::COLOR_STATE_OFF;
+use smearor_render_utils::COLOR_TEXT_ACTIVE;
 use smearor_render_utils::background_color;
 use smearor_render_utils::draw_label_text;
 use smearor_render_utils::draw_nerd_font_icon;
 use smearor_render_utils::draw_specs;
 use smearor_render_utils::fill_background;
+use smearor_render_utils::label_font;
+use smearor_render_utils::nerd_font;
+use smearor_render_utils::resolve_codepoint;
 use smearor_render_utils::spec_color;
+use smearor_render_utils::text_color;
 use smearor_swipe_launcher_plugin_api::FfiGraphic;
 use smearor_swipe_launcher_plugin_api::GraphicRenderer;
 use tracing::debug;
@@ -16,6 +31,10 @@ use tracing::debug;
 impl GraphicRenderer for WorkspaceSwitcherWidget {
     fn render_graphic(&self, width: u32, height: u32) -> FfiGraphic {
         debug!("WorkspaceSwitcherWidget: render_graphic {}x{}", width, height);
+
+        if self.config.overview {
+            return render_overview_graphic(width, height, &self.workspaces.borrow(), &self.config);
+        }
 
         let mut pixels = vec![0u8; (width * height * 4) as usize];
 
@@ -70,6 +89,56 @@ impl GraphicRenderer for WorkspaceSwitcherWidget {
     }
 }
 
+/// Renders the overview — a `TileGrid` of all workspaces as `Stack`
+/// cells (icon + name). The compositor-reported active workspace is
+/// accented, the rest dimmed.
+fn render_overview_graphic(width: u32, height: u32, ws_list: &[WorkspaceInfo], config: &WorkspaceSwitcherConfig) -> FfiGraphic {
+    let mut pixels = vec![0u8; (width * height * 4) as usize];
+    fill_background(&mut pixels, width, height, background_color(false));
+
+    if ws_list.is_empty() {
+        draw_nerd_font_icon(&mut pixels, width, height, "nf-md-loading", false, None);
+        return FfiGraphic::from_pixels(width, height, pixels);
+    }
+
+    let names: Vec<String> = ws_list.iter().map(|ws| ws.workspace_name.to_string()).collect();
+    let icons: Vec<String> = ws_list
+        .iter()
+        .map(|ws| {
+            config
+                .icon_map
+                .get(&ws.workspace_id.to_string())
+                .cloned()
+                .unwrap_or_else(|| config.default_icon.clone())
+        })
+        .collect();
+
+    draw_specs(&mut pixels, width, height, |target| {
+        let text_col = spec_color(text_color(false));
+        let accent = spec_color(COLOR_TEXT_ACTIVE);
+        let dim_col = spec_color(COLOR_STATE_OFF);
+        let cells: Vec<TileCell> = names
+            .iter()
+            .zip(icons.iter())
+            .zip(ws_list.iter())
+            .map(|((name, icon), ws)| {
+                let active = ws.is_active;
+                TileCell::Stack {
+                    icon: TileIcon::new(resolve_codepoint(icon).unwrap_or('\u{f2db}'))
+                        .with_font(nerd_font().expect("nerd font embedded"))
+                        .with_color(if active { accent } else { dim_col }),
+                    text: TileText::new(name.as_str(), if active { text_col } else { dim_col }).with_font(label_font().expect("label font embedded")),
+                }
+            })
+            .collect();
+        let bounds = Rect::new(Vec2::<Pixels>::default(), Vec2::<Pixels>::new(f64::from(width), f64::from(height)));
+        let grid = TileGrid::new(bounds, Grid::for_items(cells.len() as u32, 3)).with_cells(&cells);
+        let _ = target.draw_tile_grid(grid);
+    });
+
+    FfiGraphic::from_pixels(width, height, pixels)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,5 +168,27 @@ mod tests {
         let graphic = widget.render_graphic(72, 72);
         let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
         img.save("/tmp/workspace_switcher.png").unwrap();
+    }
+
+    /// Dumps the overview mode — six injected workspaces render as a
+    /// 3x2 `TileGrid` of `Stack` cells, the active one accented.
+    /// `cargo test -p smearor-workspace-switcher dump_overview -- --ignored`
+    /// writes /tmp/workspace_overview.png.
+    #[test]
+    #[ignore]
+    fn dump_overview() {
+        let config = PluginConfig::from_str(r#"{"widget":"workspace_switcher","overview":true}"#).unwrap();
+        let widget = WorkspaceSwitcherWidget::new(config, None).unwrap();
+        *widget.workspaces.borrow_mut() = (1..=6)
+            .map(|index| WorkspaceInfo {
+                workspace_id: index,
+                workspace_name: index.to_string().into(),
+                monitor_index: 0,
+                is_active: index == 3,
+            })
+            .collect();
+        let graphic = widget.render_graphic(72, 72);
+        let img: image::RgbaImage = image::ImageBuffer::from_raw(graphic.width, graphic.height, graphic.as_pixels().to_vec()).unwrap();
+        img.save("/tmp/workspace_overview.png").unwrap();
     }
 }

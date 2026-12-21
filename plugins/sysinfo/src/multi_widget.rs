@@ -670,6 +670,17 @@ pub(crate) fn render_view(
             let color = UsageLevel::from_percent(pct).get_icon_color();
             ViewData::with_color("nf-md-chart_line".to_string(), format!("{:.2}", load), label.to_string(), color)
         }
+        SysinfoView::Multi => {
+            let pct = |v: f32| format!("{:.0}%", v.clamp(0.0, 100.0));
+            let cpu_pct = cpu.as_ref().map(|s| pct(s.cpu_usage)).unwrap_or_else(|| "--".to_string());
+            let mem_pct = memory.as_ref().map(|s| pct(s.memory_usage)).unwrap_or_else(|| "--".to_string());
+            let bat_pct = battery.as_ref().map(|s| pct(s.level)).unwrap_or_else(|| "--".to_string());
+            if cpu.is_none() && memory.is_none() && battery.is_none() {
+                return ViewData::error("nf-md-view_grid".to_string(), "Loading...".to_string());
+            }
+            let label = SysinfoLabel::Overview.localized_label(locale);
+            ViewData::new("nf-md-view_grid".to_string(), format!("{} {} {}", cpu_pct, mem_pct, bat_pct), label.to_string())
+        }
     };
     view_data.with_text_colors(text_colors)
 }

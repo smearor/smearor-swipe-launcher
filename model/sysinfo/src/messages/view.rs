@@ -27,4 +27,6 @@ pub enum SysinfoView {
     Uptime,
     /// 1-minute load average.
     Load,
+    /// All four core metrics as a 2x2 tile grid.
+    Multi,
 }
